@@ -3,376 +3,427 @@ ContextMesh — Multimodal RAG Application
 Interactive Streamlit Interface and CLI Grounded Answering Tool.
 
 Usage:
-    streamlit run app.py                      # Launch the interactive Multimodal UI
-    python app.py                             # Run the Golden Demo Query via CLI
+    streamlit run app.py                      # Launch interactive UI
+    python app.py                             # Run default query via CLI
     python app.py "Your custom query here"    # Run a custom query via CLI
 """
 
+import glob
+import html
+import json
 import os
 import sys
-import json
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Optional
 
-# Ensure project root is on sys.path
 root_dir = str(Path(__file__).resolve().parent)
 if root_dir not in sys.path:
     sys.path.insert(0, root_dir)
 
-from knowledge.schema import Evidence, GroundedAnswer
-from knowledge.relationships import expand_relationships
-from retrieval.search import search_evidence
-from llm.groq_client import generate_grounded_answer, query_groq_with_engine
+from knowledge.schema import Evidence, GroundedAnswer, format_timestamp
+from retrieval.grounding import REFUSAL_PHRASE, build_grounded_answer
+from retrieval.search import ContextMeshRetriever, load_evidence_file
+from llm.groq_client import GroqClient
 from pipeline.ingest import ingest_all
 
-GOLDEN_QUERY = "What architecture was proposed to reduce database load, and what visual/document evidence supports it?"
+DEFAULT_QUERY = "What architecture was proposed to reduce database load, and what visual/document evidence supports it?"
+EVIDENCE_PATH = os.path.join(root_dir, "data", "processed", "evidence.json")
 
 
-# -----------------------------------------------------------------------------
-# Core Pipeline Execution Function (CLI + Streamlit Backend)
-# -----------------------------------------------------------------------------
-def ask(
-    question: str,
-    top_k: int = 2,
-    max_hops: int = 1,
-    verbose: bool = False,
-) -> GroundedAnswer:
-    """
-    Executes the full ContextMesh pipeline:
-      1. Load unified evidence from data/processed/evidence.json
-      2. Direct Search: search_evidence(question, all_evidence, top_k=2)
-      3. Graph Traversal: expand_relationships(seeds, all_evidence, max_hops=1)
-      4. Grounded Synthesis: generate_grounded_answer(question, expanded_context)
-    """
-    evidence_path = os.path.join(root_dir, "data", "processed", "evidence.json")
-    if not os.path.exists(evidence_path):
+def _resolve_asset_path(ev: Evidence) -> Optional[str]:
+    """Resolve an image/frame/video asset across data/raw/, data/, and metadata."""
+    if ev.modality == "video_frame":
+        fp = ev.metadata.get("frame_path")
+        if fp and os.path.exists(fp):
+            return fp
+    elif ev.modality == "image":
+        ip = ev.metadata.get("image_path")
+        if ip and os.path.exists(ip):
+            return ip
+        for candidate in (
+            os.path.join(root_dir, "data", "raw", ev.source),
+            os.path.join(root_dir, "data", ev.source),
+        ):
+            if os.path.exists(candidate):
+                return candidate
+    elif ev.modality == "audio":
+        for candidate in (
+            os.path.join(root_dir, "data", "raw", ev.source),
+            os.path.join(root_dir, "data", ev.source),
+        ):
+            if os.path.exists(candidate):
+                return candidate
+    return None
+
+
+def _load_or_ingest(verbose: bool = False) -> List[Evidence]:
+    if not os.path.exists(EVIDENCE_PATH):
         if verbose:
             print("evidence.json not found. Running multimodal ingestion...")
-        ingest_all(data_dir=os.path.join(root_dir, "data"), processed_dir=os.path.join(root_dir, "data", "processed"))
-
-    with open(evidence_path, "r", encoding="utf-8") as f:
-        raw_items = json.load(f)
-
-    all_evidence = [
-        Evidence(
-            id=item["id"],
-            content=item["content"],
-            modality=item["modality"],
-            source=item["source"],
-            timestamp=item.get("timestamp"),
-            page=item.get("page"),
-            entities=item.get("entities", []),
-            confidence=item.get("confidence", 1.0),
-            relationships=item.get("relationships", []),
-            metadata=item.get("metadata", {})
+        ingest_all(
+            data_dir=os.path.join(root_dir, "data"),
+            processed_dir=os.path.join(root_dir, "data", "processed"),
         )
-        for item in raw_items
-    ]
+    return load_evidence_file(EVIDENCE_PATH)
 
-    # 1. Direct Search
-    seeds = search_evidence(question, all_evidence, top_k=top_k)
+
+def ask(
+    question: str,
+    top_k: int = 5,
+    use_graph: bool = True,
+    use_visual: bool = False,
+    use_dense: bool = True,
+    verbose: bool = False,
+    retriever: Optional[ContextMeshRetriever] = None,
+) -> GroundedAnswer:
+    """
+    Execute the ContextMesh pipeline:
+      1. Hybrid retrieval (BM25 + dense + RRF) with optional SigLIP visual arm.
+      2. Optional re-scored 1-hop graph expansion.
+      3. Objective multi-modal abstention cutoff.
+      4. Grounded Groq synthesis + citation verification (no mock answers).
+    """
+    if retriever is None:
+        all_evidence = _load_or_ingest(verbose=verbose)
+        retriever = ContextMeshRetriever(evidence=all_evidence, use_dense=use_dense)
+
+    ret = retriever.retrieve_with_scores(
+        question,
+        top_k=top_k,
+        use_graph=use_graph,
+        use_visual=use_visual,
+        enforce_abstention=True,
+    )
     if verbose:
-        print(f"[Direct Hits (top_k={top_k})]: {[ev.id for ev in seeds]}")
+        print(
+            f"[Retrieval] abstained={ret.abstained} "
+            f"max_bm25={ret.max_bm25:.3f} max_dense={ret.max_dense:.3f} "
+            f"max_visual={ret.max_visual:.3f}"
+        )
+        print(f"[Seeds]: {ret.seed_ids}")
+        if ret.expanded_ids:
+            print(f"[Graph-added]: {ret.expanded_ids}")
 
-    # 2. Relationship Expansion (1-hop graph traversal)
-    expanded = expand_relationships(seeds, all_evidence, max_hops=max_hops)
-    if verbose:
-        print(f"[Expanded Graph ({len(expanded)} items)]: {[ev.id for ev in expanded]}")
-
-    # 3. Grounded Answer Synthesis
-    grounded_answer = generate_grounded_answer(question, expanded)
-    grounded_answer.metadata.update({
-        "seed_ids": [ev.id for ev in seeds],
-        "expanded_ids": [ev.id for ev in expanded],
+    base_meta = {
+        "seed_ids": ret.seed_ids,
+        "expanded_ids": ret.expanded_ids,
         "top_k": top_k,
-        "max_hops": max_hops
-    })
-    return grounded_answer
+        "use_graph": use_graph,
+        "use_visual": use_visual,
+        "max_bm25": round(ret.max_bm25, 4),
+        "max_dense": round(ret.max_dense, 4),
+        "max_visual": round(ret.max_visual, 4),
+    }
+
+    if ret.abstained or not ret.evidence:
+        return build_grounded_answer(
+            query=question,
+            answer_text=REFUSAL_PHRASE,
+            cited_evidence=[],
+            engine="abstention-cutoff",
+            citations=[],
+            refused=True,
+            metadata=base_meta,
+        )
+
+    client = GroqClient(temperature=0.0)
+    grounded = client.answer(question, ret.evidence)
+    grounded.metadata.update(base_meta)
+    return grounded
 
 
 def print_cli_result(result: GroundedAnswer) -> None:
-    """Print the GroundedAnswer in a clean CLI format."""
     print("\n" + "=" * 70)
-    print("  ContextMesh -- Multimodal RAG Grounded Answer")
+    print("  ContextMesh — Multimodal RAG Grounded Answer")
     print("=" * 70)
-    print(f"\nQuestion: {result.query}")
-    print(f"\n{'-' * 70}")
-    print(f"\n{result.answer}")
-    print(f"\n{'-' * 70}")
-    print(f"\nMetadata:")
-    print(f"  engine        : {result.metadata.get('engine', 'unknown')}")
-    print(f"  seed_ids      : {result.metadata.get('seed_ids', [])}")
-    print(f"  expanded_ids  : {result.metadata.get('expanded_ids', [])}")
+    print(f"\nQuestion: {result.query}\n")
+    print("-" * 70)
+    print(f"\n{result.answer}\n")
+    print("-" * 70)
+    print("\nMetadata:")
+    print(f"  engine       : {result.metadata.get('engine', 'unknown')}")
+    print(f"  refused      : {result.refused}")
+    print(f"  citations    : {result.citations}")
+    print(f"  seed_ids     : {result.metadata.get('seed_ids', [])}")
+    print(f"  graph_added  : {result.metadata.get('expanded_ids', [])}")
 
     if result.cited_evidence:
-        print(f"\nCited Evidence ({len(result.cited_evidence)} items, Modalities: {', '.join(result.modalities_used)}):")
+        print(f"\nRetrieved Evidence ({len(result.cited_evidence)} items, modalities: {', '.join(result.modalities_used)}):")
         for ev in result.cited_evidence:
-            line = f"  * {ev.source}"
+            loc = ""
             if ev.timestamp is not None:
-                mins, secs = divmod(int(ev.timestamp), 60)
-                line += f" -- {mins:02d}:{secs:02d}"
-            if ev.page is not None:
-                line += f" -- page {ev.page}"
-            line += f"  [{ev.modality}] ({ev.id})"
-            print(line)
-    print("\n" + "=" * 70)
+                span = ev.metadata.get("timestamp") or format_timestamp(ev.timestamp)
+                loc = f" @ {span}"
+            elif ev.page is not None:
+                loc = f" p. {ev.page}"
+            print(f"  * {ev.source}{loc}  [{ev.modality}] ({ev.id})")
+    print("=" * 70)
 
 
-# -----------------------------------------------------------------------------
-# Streamlit Interactive Application
-# -----------------------------------------------------------------------------
-def run_streamlit_app():
+def run_streamlit_app() -> None:
     import streamlit as st
 
     st.set_page_config(
         page_title="ContextMesh — Multimodal RAG",
         page_icon="🧠",
         layout="wide",
-        initial_sidebar_state="expanded"
+        initial_sidebar_state="expanded",
     )
 
-    st.markdown("""
-    <style>
-        .main-header {
-            font-size: 2.3rem;
-            font-weight: 700;
-            background: linear-gradient(90deg, #3B82F6, #8B5CF6);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            margin-bottom: 0.2rem;
-        }
-        .sub-header {
-            color: #64748B;
-            font-size: 1.05rem;
-            margin-bottom: 1.5rem;
-        }
-        .answer-card {
-            background-color: #F8FAFC;
-            border: 1px solid #E2E8F0;
-            border-radius: 12px;
-            padding: 1.2rem 1.5rem;
-            margin-bottom: 1.5rem;
-        }
-        .badge-groq {
-            background-color: #DCFCE7;
-            color: #166534;
-            padding: 0.2rem 0.6rem;
-            border-radius: 9999px;
-            font-size: 0.8rem;
-            font-weight: 600;
-        }
-        .badge-fallback {
-            background-color: #FEF3C7;
-            color: #92400E;
-            padding: 0.2rem 0.6rem;
-            border-radius: 9999px;
-            font-size: 0.8rem;
-            font-weight: 600;
-        }
-        .modality-badge {
-            display: inline-block;
-            padding: 0.15rem 0.5rem;
-            border-radius: 6px;
-            font-size: 0.75rem;
-            font-weight: 600;
-            text-transform: uppercase;
-            margin-right: 0.3rem;
-        }
-        .mod-audio { background: #E0E7FF; color: #3730A3; }
-        .mod-video { background: #FCE7F3; color: #9D174D; }
-        .mod-pdf { background: #FEF08A; color: #854D0E; }
-        .mod-image { background: #CCFBF1; color: #115E59; }
-    </style>
-    """, unsafe_allow_html=True)
+    st.markdown(
+        """
+        <style>
+            .main-header {
+                font-size: 2.2rem;
+                font-weight: 700;
+                background: linear-gradient(90deg, #3B82F6, #8B5CF6);
+                -webkit-background-clip: text;
+                -webkit-text-fill-color: transparent;
+                margin-bottom: 0.2rem;
+            }
+            .sub-header { color: #64748B; font-size: 1.02rem; margin-bottom: 1.2rem; }
+            .answer-card {
+                background-color: #F8FAFC;
+                border: 1px solid #E2E8F0;
+                border-radius: 12px;
+                padding: 1.1rem 1.4rem;
+                margin-bottom: 1.2rem;
+            }
+            .badge-ok { background: #DCFCE7; color: #166534; padding: 0.2rem 0.6rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 600; }
+            .badge-refuse { background: #FEE2E2; color: #991B1B; padding: 0.2rem 0.6rem; border-radius: 9999px; font-size: 0.8rem; font-weight: 600; }
+            .modality-badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 6px; font-size: 0.72rem; font-weight: 600; text-transform: uppercase; }
+            .mod-audio { background: #E0E7FF; color: #3730A3; }
+            .mod-video { background: #FCE7F3; color: #9D174D; }
+            .mod-pdf { background: #FEF08A; color: #854D0E; }
+            .mod-image { background: #CCFBF1; color: #115E59; }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
 
-    # Sidebar: Ingestion & API Settings
+    @st.cache_resource(show_spinner="Loading retrieval index...")
+    def get_retriever(evidence_mtime: float) -> ContextMeshRetriever:
+        _ = evidence_mtime
+        return ContextMeshRetriever(evidence=_load_or_ingest(verbose=False), use_dense=True)
+
     with st.sidebar:
-        st.image("https://img.icons8.com/isometric/100/mind-map.png", width=60)
         st.markdown("### ContextMesh Pipeline")
-        st.caption("Multimodal Graph-Augmented Retrieval")
+        st.caption("Hybrid BM25 + Dense + RRF + Optional Graph")
         st.markdown("---")
-        st.subheader("⚙️ Store & Ingestion")
-
-        evidence_path = os.path.join(root_dir, "data", "processed", "evidence.json")
-        ev_count = 0
-        if os.path.exists(evidence_path):
-            with open(evidence_path, "r", encoding="utf-8") as f:
-                ev_count = len(json.load(f))
+        ev_count = len(load_evidence_file(EVIDENCE_PATH)) if os.path.exists(EVIDENCE_PATH) else 0
         st.write(f"Indexed Evidence Nodes: **{ev_count}**")
 
-        if st.button("🔄 Re-run Ingestion Pipeline", use_container_width=True):
-            with st.spinner("Processing Video, Audio, PDFs & Images..."):
-                ingest_all(data_dir=os.path.join(root_dir, "data"), processed_dir=os.path.join(root_dir, "data", "processed"))
+        top_k = st.slider("Top-K Evidence", min_value=2, max_value=10, value=5)
+        use_graph = st.toggle("Enable 1-hop Graph Expansion", value=True)
+        use_visual = st.toggle("Enable SigLIP Visual Arm", value=False, help="Downloads google/siglip-base-patch16-224 on first run.")
+
+        if st.button("Re-run Ingestion Pipeline", width="stretch"):
+            with st.spinner("Ingesting videos, audio, PDFs, and images..."):
+                ingest_all(
+                    data_dir=os.path.join(root_dir, "data"),
+                    processed_dir=os.path.join(root_dir, "data", "processed"),
+                )
+                st.cache_resource.clear()
                 st.rerun()
 
         st.markdown("---")
-        st.subheader("🔑 Groq API Configuration")
-        custom_key = st.text_input("Groq API Key (Optional)", type="password", help="Overrides GROQ_API_KEY from .env")
+        st.subheader("Groq API Key")
+        custom_key = st.text_input("GROQ_API_KEY (Optional override)", type="password")
         if custom_key:
             os.environ["GROQ_API_KEY"] = custom_key.strip()
-        st.markdown("---")
-        st.caption("ContextMesh MVP • Phase 4")
 
-    st.markdown('<div class="main-header">🧠 ContextMesh — Multimodal RAG</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Cross-Modal & Temporal Evidence Retrieval over Video, Audio, PDFs, and Diagrams</div>', unsafe_allow_html=True)
+    st.markdown('<div class="main-header">ContextMesh — Multimodal RAG</div>', unsafe_allow_html=True)
+    st.markdown(
+        '<div class="sub-header">Hybrid Retrieval, Cross-Modal Graph Linking, Timestamped Citation Verification & Abstention</div>',
+        unsafe_allow_html=True,
+    )
 
-    # Demo Quick-Select Buttons
-    st.markdown("##### ⚡ Quick Demo Scenarios for Evaluators:")
-    col_d1, col_d2, col_d3 = st.columns(3)
-    preset_query = ""
-    if col_d1.button("🎯 Demo 1: Golden Redis Query", use_container_width=True):
-        preset_query = GOLDEN_QUERY
-    if col_d2.button("⚡ Demo 2: Peak Bottleneck", use_container_width=True):
-        preset_query = "What was the primary bottleneck during peak traffic?"
-    if col_d3.button("🛑 Demo 3: Unsupported Refusal", use_container_width=True):
-        preset_query = "What machine-learning algorithm was used to train Redis caching?"
+    if "jump_video" not in st.session_state:
+        st.session_state["jump_video"] = None
 
-    # Query Input
     user_query = st.text_input(
         "Ask a multimodal question:",
-        value=preset_query if preset_query else GOLDEN_QUERY,
-        placeholder="e.g. What architecture was proposed to reduce database load?"
+        value=DEFAULT_QUERY,
+        placeholder="e.g. What architecture was proposed to reduce database load?",
     )
 
     if user_query:
-        with st.spinner("Searching multimodal evidence & expanding graph..."):
-            grounded_ans = ask(user_query, top_k=2, max_hops=1)
+        mtime = os.path.getmtime(EVIDENCE_PATH) if os.path.exists(EVIDENCE_PATH) else 0.0
+        retriever = get_retriever(mtime)
 
-        # Grounded Answer Display
-        st.markdown("### 💬 Grounded Synthesis")
-        engine_type = grounded_ans.metadata.get("engine", "fallback")
-        if engine_type == "groq":
-            badge_html = '<span class="badge-groq">⚡ Live Groq API (LLaMA-3.3-70B)</span>'
+        ret = retriever.retrieve_with_scores(
+            user_query,
+            top_k=top_k,
+            use_graph=use_graph,
+            use_visual=use_visual,
+            enforce_abstention=True,
+        )
+
+        grounded_ans: Optional[GroundedAnswer] = None
+        llm_error: Optional[str] = None
+        if ret.abstained or not ret.evidence:
+            grounded_ans = build_grounded_answer(
+                query=user_query,
+                answer_text=REFUSAL_PHRASE,
+                cited_evidence=[],
+                engine="abstention-cutoff",
+                citations=[],
+                refused=True,
+            )
         else:
-            badge_html = '<span class="badge-fallback">🛡️ Grounded Deterministic Engine (Refusal on Insufficient Evidence)</span>'
+            try:
+                grounded_ans = GroqClient(temperature=0.0).answer(user_query, ret.evidence)
+            except Exception as e:
+                llm_error = str(e)
 
-        st.markdown(f"""
-        <div class="answer-card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
-                <span style="font-weight: 600; color: #1E293B;">Synthesized Answer</span>
-                {badge_html}
-            </div>
-            <div style="font-size: 1.08rem; line-height: 1.6; color: #0F172A;">
-                {grounded_ans.answer}
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown("### Grounded Answer")
+        if grounded_ans is not None:
+            badge_html = (
+                '<span class="badge-refuse">Abstained (Insufficient Evidence)</span>'
+                if grounded_ans.refused
+                else f'<span class="badge-ok">Verified ({html.escape(grounded_ans.metadata.get("engine", "groq"))})</span>'
+            )
+            st.markdown(
+                f"""
+                <div class="answer-card">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.6rem;">
+                        <strong>Response</strong>{badge_html}
+                    </div>
+                    <div style="font-size:1.05rem;line-height:1.6;">{html.escape(grounded_ans.answer)}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if grounded_ans.citations:
+                st.caption(f"Verified citations: {'  '.join(grounded_ans.citations)}")
+        else:
+            st.error(f"LLM generation failed (no mock fallback): {llm_error}")
+            st.info("Retrieved evidence is shown below so you can inspect sources directly.")
 
-        # Multimodal Evidence Grid
-        st.markdown(f"### 📍 Multimodal Supporting Evidence ({len(grounded_ans.cited_evidence)} Connected Nodes)")
-        tab1, tab2 = st.tabs(["🧩 Evidence Cards", "🕸️ Cross-Modal Relationship Graph"])
+        # Signal diagnostics
+        st.caption(
+            f"Retrieval signals — max BM25: `{ret.max_bm25:.3f}` | "
+            f"max Dense: `{ret.max_dense:.3f}` | max Visual: `{ret.max_visual:.3f}` | "
+            f"graph-added: `{ret.expanded_ids}`"
+        )
+
+        # Jump-to-timestamp video player
+        if st.session_state["jump_video"]:
+            v_path, v_start, v_label = st.session_state["jump_video"]
+            if os.path.exists(v_path):
+                st.markdown(f"#### Video Preview — {v_label}")
+                st.video(v_path, start_time=int(v_start))
+
+        shown_evidence = ret.evidence
+        st.markdown(f"### Supporting Evidence ({len(shown_evidence)} items)")
+        tab1, tab2 = st.tabs(["Evidence Cards", "Relationship Graph"])
 
         with tab1:
-            audio_items = [e for e in grounded_ans.cited_evidence if e.modality == "audio"]
-            frame_items = [e for e in grounded_ans.cited_evidence if e.modality == "video_frame"]
-            pdf_items = [e for e in grounded_ans.cited_evidence if e.modality == "pdf"]
-            image_items = [e for e in grounded_ans.cited_evidence if e.modality == "image"]
+            col_l, col_r = st.columns(2)
+            audio_items = [e for e in shown_evidence if e.modality == "audio"]
+            pdf_items = [e for e in shown_evidence if e.modality == "pdf"]
+            frame_items = [e for e in shown_evidence if e.modality == "video_frame"]
+            image_items = [e for e in shown_evidence if e.modality == "image"]
 
-            ev_col1, ev_col2 = st.columns(2)
+            with col_l:
+                for ev in audio_items:
+                    span = ev.metadata.get("timestamp") or format_timestamp(ev.timestamp or 0.0)
+                    with st.expander(f"[{span}] {ev.source} ({ev.id})", expanded=True):
+                        st.markdown('<span class="modality-badge mod-audio">AUDIO</span>', unsafe_allow_html=True)
+                        st.write(ev.content)
+                        v_path = _resolve_asset_path(ev)
+                        if v_path and os.path.exists(v_path):
+                            if st.button(f"Jump to {format_timestamp(ev.timestamp or 0.0)}", key=f"jump_{ev.id}"):
+                                st.session_state["jump_video"] = (v_path, ev.timestamp or 0.0, f"{ev.source} @ {span}")
+                                st.rerun()
+                        if ev.relationships:
+                            st.caption(f"Connected: {', '.join(ev.relationships)}")
 
-            with ev_col1:
-                if audio_items:
-                    st.markdown(f"#### 🎤 Spoken Audio (`{len(audio_items)}` segments)")
-                    for ev in audio_items:
-                        mins, secs = divmod(int(ev.timestamp or 0), 60)
-                        ts_fmt = f"{mins:02d}:{secs:02d}"
-                        with st.expander(f"⏱️ [{ts_fmt}] {ev.source} ({ev.id})", expanded=True):
-                            st.markdown(f'<span class="modality-badge mod-audio">AUDIO</span> <small>{ts_fmt} ({ev.timestamp}s)</small>', unsafe_allow_html=True)
-                            st.info(f"🗣️ *\"{ev.content}\"*")
-                            if ev.entities:
-                                st.caption(f"🏷️ **Entities:** {', '.join(ev.entities)}")
-                            if ev.relationships:
-                                st.caption(f"🔗 **Connected to:** {', '.join(ev.relationships)}")
+                for ev in pdf_items:
+                    with st.expander(f"[p. {ev.page}] {ev.source} ({ev.id})", expanded=True):
+                        st.markdown('<span class="modality-badge mod-pdf">PDF</span>', unsafe_allow_html=True)
+                        st.write(ev.content)
+                        if ev.relationships:
+                            st.caption(f"Connected: {', '.join(ev.relationships)}")
 
-                if pdf_items:
-                    st.markdown(f"#### 📄 PDF Documents (`{len(pdf_items)}` pages)")
-                    for ev in pdf_items:
-                        with st.expander(f"📄 [Page {ev.page}] {ev.source} ({ev.id})", expanded=True):
-                            st.markdown(f'<span class="modality-badge mod-pdf">PDF</span> <small>Page {ev.page}</small>', unsafe_allow_html=True)
-                            st.success(f"📑 *\"{ev.content}\"*")
-                            if ev.entities:
-                                st.caption(f"🏷️ **Entities:** {', '.join(ev.entities)}")
-                            if ev.relationships:
-                                st.caption(f"🔗 **Connected to:** {', '.join(ev.relationships)}")
+            with col_r:
+                for ev in frame_items:
+                    ts_fmt = ev.metadata.get("timestamp") or format_timestamp(ev.timestamp or 0.0)
+                    with st.expander(f"[{ts_fmt}] {ev.source} ({ev.id})", expanded=True):
+                        st.markdown('<span class="modality-badge mod-video">VIDEO FRAME</span>', unsafe_allow_html=True)
+                        f_path = _resolve_asset_path(ev)
+                        if f_path:
+                            st.image(f_path, caption=f"{ev.source} @ {ts_fmt}", width="stretch")
+                        st.write(ev.content)
+                        v_candidate = os.path.join(root_dir, "data", "raw", ev.source)
+                        if os.path.exists(v_candidate):
+                            if st.button(f"Jump to {ts_fmt}", key=f"jump_{ev.id}"):
+                                st.session_state["jump_video"] = (v_candidate, ev.timestamp or 0.0, f"{ev.source} @ {ts_fmt}")
+                                st.rerun()
+                        if ev.relationships:
+                            st.caption(f"Connected: {', '.join(ev.relationships)}")
 
-            with ev_col2:
-                if frame_items:
-                    st.markdown(f"#### 🎥 Video Keyframes (`{len(frame_items)}` frames)")
-                    for ev in frame_items:
-                        mins, secs = divmod(int(ev.timestamp or 0), 60)
-                        ts_fmt = f"{mins:02d}:{secs:02d}"
-                        with st.expander(f"🎬 [{ts_fmt}] {ev.source} ({ev.id})", expanded=True):
-                            st.markdown(f'<span class="modality-badge mod-video">VIDEO FRAME</span> <small>{ts_fmt} ({ev.timestamp}s)</small>', unsafe_allow_html=True)
-                            frame_path = ev.metadata.get("frame_path")
-                            if frame_path and os.path.exists(frame_path):
-                                st.image(frame_path, caption=f"Keyframe @ {ts_fmt} ({ev.source})", use_container_width=True)
-                            st.write(f"_{ev.content}_")
-                            if ev.entities:
-                                st.caption(f"🏷️ **Entities:** {', '.join(ev.entities)}")
-                            if ev.relationships:
-                                st.caption(f"🔗 **Connected to:** {', '.join(ev.relationships)}")
-
-                if image_items:
-                    st.markdown(f"#### 🖼️ Visual Diagrams (`{len(image_items)}` images)")
-                    for ev in image_items:
-                        with st.expander(f"🖼️ {ev.source} ({ev.id})", expanded=True):
-                            st.markdown(f'<span class="modality-badge mod-image">IMAGE</span>', unsafe_allow_html=True)
-                            img_path = os.path.join(root_dir, "data", ev.source)
-                            if os.path.exists(img_path):
-                                st.image(img_path, caption=ev.source, use_container_width=True)
-                            st.write(f"_{ev.content}_")
-                            if ev.entities:
-                                st.caption(f"🏷️ **Entities:** {', '.join(ev.entities)}")
-                            if ev.relationships:
-                                st.caption(f"🔗 **Connected to:** {', '.join(ev.relationships)}")
+                for ev in image_items:
+                    with st.expander(f"{ev.source} ({ev.id})", expanded=True):
+                        st.markdown('<span class="modality-badge mod-image">IMAGE</span>', unsafe_allow_html=True)
+                        img_path = _resolve_asset_path(ev)
+                        if img_path:
+                            st.image(img_path, caption=ev.source, width="stretch")
+                        st.write(ev.content)
+                        if ev.relationships:
+                            st.caption(f"Connected: {', '.join(ev.relationships)}")
 
         with tab2:
-            st.write("#### 🔗 Provenance & Cross-Modal Links")
-            graph_data = []
-            for ev in grounded_ans.cited_evidence:
-                graph_data.append({
+            rows = []
+            for ev in shown_evidence:
+                loc = (
+                    ev.metadata.get("timestamp") or format_timestamp(ev.timestamp)
+                    if ev.timestamp is not None
+                    else f"p. {ev.page}" if ev.page is not None
+                    else "image"
+                )
+                edge_reasons = "; ".join(
+                    f"{nid} ({','.join(reasons)})"
+                    for nid, reasons in ev.metadata.get("edge_types", {}).items()
+                )
+                rows.append({
                     "Node ID": ev.id,
                     "Modality": ev.modality,
                     "Source": ev.source,
-                    "Location": f"{ev.timestamp:.1f}s" if ev.timestamp is not None else f"Page {ev.page}" if ev.page is not None else "Image",
+                    "Location": loc,
                     "Entities": ", ".join(ev.entities),
-                    "Connected Edges": ", ".join(ev.relationships)
+                    "Edges": edge_reasons or ", ".join(ev.relationships),
                 })
-            st.dataframe(graph_data, use_container_width=True)
+            st.dataframe(rows, width="stretch")
 
-    with st.expander("📂 Explore Raw Dataset Files in Repository"):
-        c1, c2, c3 = st.columns(3)
+    with st.expander("Explore Dataset Files"):
+        raw_files = sorted(glob.glob(os.path.join(root_dir, "data", "raw", "*")))
+        root_files = sorted(
+            f for f in glob.glob(os.path.join(root_dir, "data", "*"))
+            if os.path.isfile(f) and not f.endswith(".gitkeep")
+        )
+        c1, c2 = st.columns(2)
         with c1:
-            st.markdown("**Video Files (`data/raw/`):**")
-            st.code("meeting.mp4 (15s Presentation + Audio)")
+            st.markdown("**`data/raw/`**")
+            st.code("\n".join(os.path.basename(f) for f in raw_files) or "(empty — add talk .mp4, PDFs, diagrams)")
         with c2:
-            st.markdown("**PDF Documents (`data/`):**")
-            st.code("architecture.pdf (2 Pages Specification)")
-        with c3:
-            st.markdown("**Image Assets (`data/`):**")
-            st.code("diagram.png (Architecture Topology)")
+            st.markdown("**`data/`**")
+            st.code("\n".join(os.path.basename(f) for f in root_files) or "(empty)")
 
 
-# -----------------------------------------------------------------------------
-# Main Execution Guard (Runs Streamlit if called via streamlit run, CLI if python app.py)
-# -----------------------------------------------------------------------------
 if __name__ == "__main__":
-    # Check if executed via `streamlit run`
     is_streamlit = any("streamlit" in arg for arg in sys.argv) or ("STREAMLIT_SERVER_PORT" in os.environ)
     if not is_streamlit:
-        # Check if caller is streamlit main module
         try:
             import inspect
-            stack = [frame.filename for frame in inspect.stack()]
-            if any("streamlit" in fn for fn in stack):
-                is_streamlit = True
+
+            is_streamlit = any("streamlit" in frame.filename for frame in inspect.stack())
         except Exception:
             pass
 
     if is_streamlit:
         run_streamlit_app()
     else:
-        q = " ".join(sys.argv[1:]) if len(sys.argv) > 1 else GOLDEN_QUERY
+        q = " ".join(sys.argv[1:]) if len(sys.argv) > 1 else DEFAULT_QUERY
         result = ask(q, verbose=True)
         print_cli_result(result)
-

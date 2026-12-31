@@ -1,7 +1,19 @@
+"""
+ContextMesh — Thin, Honest Groq LLM Client.
+
+No mock/canned answers and no silent fallbacks:
+  - Uses SYSTEM_PROMPT, REFUSAL_PHRASE, and build_grounded_prompt from retrieval/grounding.py (SSOT).
+  - Returns REFUSAL_PHRASE immediately when retrieved evidence is empty (abstention cutoff).
+  - Raises RuntimeError if GROQ_API_KEY is missing/unconfigured, and propagates API errors
+    after logging instead of fabricating responses.
+  - Verifies inline citations via retrieval/verify.py before returning.
+"""
+
+import logging
 import os
 import sys
-from typing import List, Optional, Dict, Any, Tuple
 from pathlib import Path
+from typing import List, Optional, Tuple
 
 root_dir = str(Path(__file__).resolve().parent.parent)
 if root_dir not in sys.path:
@@ -9,114 +21,115 @@ if root_dir not in sys.path:
 
 try:
     from dotenv import load_dotenv
+
     load_dotenv(os.path.join(root_dir, ".env"))
 except ImportError:
     pass
 
 from knowledge.schema import Evidence, GroundedAnswer
+from retrieval.grounding import (
+    REFUSAL_PHRASE,
+    build_grounded_answer,
+    build_grounded_prompt,
+)
+from retrieval.verify import verify_answer_with_citations
 
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
-
-SYSTEM_PROMPT = """You are ContextMesh, an expert multimodal retrieval-augmented assistant.
-Your answers MUST be strictly grounded in the provided multimodal evidence items.
-
-Rules:
-1. Use ONLY the facts provided in the Evidence Context below. Do NOT use outside knowledge or hallucinate.
-2. If the evidence does NOT contain sufficient information to answer the question, explicitly state: "The available evidence does not contain information to answer this question."
-3. Cite the exact sources, timestamps, or page numbers provided in the evidence.
-4. Synthesize speech, visual diagrams, and document text clearly into a coherent, direct response.
-"""
+logger = logging.getLogger(__name__)
+DEFAULT_MODEL = "openai/gpt-oss-120b"
 
 
-def _format_evidence_context(evidence_list: List[Evidence]) -> str:
-    """Formats evidence objects into structured prompt context with provenance."""
-    context_blocks = []
-    for ev in evidence_list:
-        loc = f"Timestamp: {ev.timestamp}s" if ev.timestamp is not None else f"Page: {ev.page}" if ev.page is not None else "Image"
-        block = (
-            f"[{ev.id}] (Modality: {ev.modality.upper()}, Source: {ev.source}, {loc})\n"
-            f"Content: {ev.content}\n"
-            f"Entities: {', '.join(ev.entities) if ev.entities else 'None'}"
+def _resolve_api_key(api_key: Optional[str] = None) -> str:
+    key = (api_key or os.environ.get("GROQ_API_KEY") or "").strip()
+    if not key or key.startswith("your_") or key in {"gsk_placeholder", "gsk_your_groq_api_key_here"}:
+        raise RuntimeError(
+            "GROQ_API_KEY is not configured. Copy .env.example to .env and set a valid Groq key."
         )
-        context_blocks.append(block)
-    return "\n\n".join(context_blocks)
+    return key
 
 
-def _mock_grounded_response(user_prompt: str) -> str:
-    """
-    Query-sensitive fallback generator for offline testing without a live Groq API key.
-    """
-    question_part = ""
-    if "QUESTION:" in user_prompt:
-        question_part = user_prompt.split("QUESTION:")[1].split("Answer the question")[0].lower().strip()
-    elif "User Question:" in user_prompt:
-        question_part = user_prompt.split("User Question:")[1].split("Evidence Context:")[0].lower().strip()
-    else:
-        question_part = user_prompt.lower()
+class GroqClient:
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: Optional[str] = None,
+        temperature: float = 0.0,
+        max_tokens: int = 1024,
+    ):
+        self.api_key = api_key
+        self.model = model or os.environ.get("GROQ_MODEL") or DEFAULT_MODEL
+        self.temperature = temperature
+        self.max_tokens = max_tokens
 
-    unsupported_keywords = ["machine-learning", "machine learning", "algorithm", "train", "capital", "france", "python version"]
-    if any(kw in question_part for kw in unsupported_keywords) or "[no evidence available]" in user_prompt.lower():
-        return "The available evidence is insufficient to fully answer this question."
+    def complete(self, system_prompt: str, user_prompt: str) -> str:
+        key = _resolve_api_key(self.api_key)
+        from groq import Groq
 
-    if "bottleneck" in question_part or "peak traffic" in question_part:
-        return (
-            "The main bottleneck identified during peak traffic is database latency under high load (meeting.mp4 @ 00:05).\n\n"
-            "Evidence:\n"
-            "• meeting.mp4 — 00:05 — Audio segment discussing database latency bottleneck under high load\n"
-            "• meeting.mp4 — 00:05 — Video frame showing database load metrics\n"
-            "• meeting.mp4 — 00:10 — Audio segment proposing Redis caching as the solution"
+        client = Groq(api_key=key)
+        try:
+            response = client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=self.temperature,
+                max_tokens=self.max_tokens,
+            )
+        except Exception:
+            logger.exception("Groq API call failed for model=%s", self.model)
+            raise
+        return (response.choices[0].message.content or "").strip()
+
+    def answer(self, question: str, evidence: List[Evidence]) -> GroundedAnswer:
+        # Objective abstention gate: empty evidence never hits the LLM.
+        if not evidence:
+            return build_grounded_answer(
+                query=question,
+                answer_text=REFUSAL_PHRASE,
+                cited_evidence=[],
+                engine="abstention-cutoff",
+                citations=[],
+                refused=True,
+                metadata={"model": None, "evidence_count": 0},
+            )
+
+        system_prompt, user_prompt = build_grounded_prompt(question, evidence)
+        raw_answer = self.complete(system_prompt, user_prompt)
+        verified_answer, citations = verify_answer_with_citations(raw_answer, evidence)
+
+        return build_grounded_answer(
+            query=question,
+            answer_text=verified_answer,
+            cited_evidence=evidence,
+            engine="groq",
+            citations=citations,
+            refused=(REFUSAL_PHRASE in verified_answer),
+            metadata={
+                "model": self.model,
+                "evidence_count": len(evidence),
+                "raw_answer": raw_answer,
+            },
         )
-
-    return (
-        "To reduce database load and latency, the team proposed deploying Redis caching as an in-memory caching layer "
-        "between the application and the primary database (meeting.mp4 @ 00:10, architecture.pdf page 2).\n\n"
-        "Evidence:\n"
-        "• meeting.mp4 — 00:10 — Audio segment proposing Redis caching to reduce database load\n"
-        "• architecture.pdf — page 2 — Caching Layer Specification describing Redis in-memory deployment\n"
-        "• meeting.mp4 — 00:05 — Video frame showing database load metrics\n"
-        "• meeting.mp4 — 00:10 — Video frame showing Redis architecture diagram"
-    )
 
 
 def query_groq_with_engine(
     system_prompt: str,
     user_prompt: str,
-    model: str = DEFAULT_MODEL,
-    temperature: float = 0.2,
-    max_tokens: int = 2048,
+    model: Optional[str] = None,
+    temperature: float = 0.0,
+    max_tokens: int = 1024,
 ) -> Tuple[str, str]:
-    """
-    Send a grounded prompt to Groq and return (response_text, engine_used).
-    Returns ("groq" or "fallback") as engine_used.
-    """
-    api_key = os.environ.get("GROQ_API_KEY")
-    if not api_key or api_key.startswith("your_") or api_key == "gsk_placeholder":
-        return _mock_grounded_response(user_prompt), "fallback"
-
-    try:
-        from groq import Groq
-        client = Groq(api_key=api_key)
-        response = client.chat.completions.create(
-            model=model,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-            temperature=temperature,
-            max_tokens=max_tokens,
-        )
-        return response.choices[0].message.content.strip(), "groq"
-    except Exception as e:
-        print(f"[groq_client notice] API error ({e}). Falling back to grounded mock response.")
-        return _mock_grounded_response(user_prompt), "fallback"
+    """Send a prompt to Groq and return `(response_text, 'groq')`. Raises on failure."""
+    client = GroqClient(model=model, temperature=temperature, max_tokens=max_tokens)
+    return client.complete(system_prompt, user_prompt), "groq"
 
 
 def query_groq(
     system_prompt: str,
     user_prompt: str,
-    model: str = DEFAULT_MODEL,
-    temperature: float = 0.2,
-    max_tokens: int = 2048,
+    model: Optional[str] = None,
+    temperature: float = 0.0,
+    max_tokens: int = 1024,
 ) -> str:
     text, _ = query_groq_with_engine(system_prompt, user_prompt, model, temperature, max_tokens)
     return text
@@ -126,32 +139,8 @@ def generate_grounded_answer(
     query: str,
     context_evidence: List[Evidence],
     api_key: Optional[str] = None,
-    model_name: str = DEFAULT_MODEL
+    model_name: Optional[str] = None,
 ) -> GroundedAnswer:
-    """
-    High-level API: Takes user query and retrieved/expanded Evidence, returning a GroundedAnswer.
-    """
-    if api_key:
-        os.environ["GROQ_API_KEY"] = api_key
-
-    context_text = _format_evidence_context(context_evidence)
-    user_prompt = f"User Question: {query}\n\nEvidence Context:\n{context_text}\n\nAnswer:"
-    
-    answer_text, engine = query_groq_with_engine(
-        system_prompt=SYSTEM_PROMPT,
-        user_prompt=user_prompt,
-        model=model_name
-    )
-    
-    modalities_used = sorted(list({ev.modality for ev in context_evidence}))
-    return GroundedAnswer(
-        query=query,
-        answer=answer_text,
-        cited_evidence=context_evidence,
-        modalities_used=modalities_used,
-        metadata={
-            "engine": engine,
-            "model": model_name if engine == "groq" else "deterministic-grounded-engine",
-            "evidence_count": len(context_evidence)
-        }
-    )
+    """High-level grounded synthesis helper returning a verified `GroundedAnswer`."""
+    client = GroqClient(api_key=api_key, model=model_name, temperature=0.0)
+    return client.answer(query, context_evidence)

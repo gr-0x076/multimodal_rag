@@ -1,10 +1,10 @@
 """
-ContextMesh — Retrieval & Grounding Unit Tests
+ContextMesh — Retrieval & Grounding Unit Tests.
 
 Validates:
-  1. TF-IDF scoring correctness
+  1. Legacy lexical scoring correctness
   2. Relationship expansion and deduplication
-  3. Grounded context formatting
+  3. Grounded context formatting & SSOT prompt rules
 """
 
 import sys
@@ -16,13 +16,13 @@ if root_dir not in sys.path:
     sys.path.insert(0, root_dir)
 
 from knowledge.schema import Evidence
-from retrieval.search import score_evidence, search
-from retrieval.grounding import format_evidence_context, build_grounded_prompt
+from knowledge.relationships import expand_related
+from retrieval.search import score_evidence
+from retrieval.grounding import REFUSAL_PHRASE, format_evidence_context, build_grounded_prompt
 
 
 class TestRetrievalGrounding(unittest.TestCase):
     def setUp(self):
-        # Create a mock database of evidence
         self.evidence = [
             Evidence(
                 id="audio_redis",
@@ -35,7 +35,7 @@ class TestRetrievalGrounding(unittest.TestCase):
             ),
             Evidence(
                 id="frame_redis",
-                content="Redis architecture slide showing the caching layer.",
+                content="[Frame at 00:12] Redis architecture slide showing the caching layer.",
                 modality="video_frame",
                 source="meeting.mp4",
                 timestamp=12.0,
@@ -58,32 +58,17 @@ class TestRetrievalGrounding(unittest.TestCase):
                 source="auth.png",
                 entities=["auth", "user"],
                 relationships=[],
-            )
+            ),
         ]
 
     def test_relevance_scoring(self):
-        # Searching for "Redis load" should rank audio_redis and frame_redis high, but not image_other
         scored = score_evidence("Redis load", self.evidence)
         self.assertTrue(len(scored) > 0)
-        
-        top_score, top_ev = scored[0]
-        self.assertEqual(top_ev.id, "audio_redis")
-
-        # Verify image_other has score 0 (or is not in scored)
-        scored_ids = [ev.id for _, ev in scored]
-        self.assertNotIn("image_other", scored_ids)
+        self.assertEqual(scored[0][1].id, "audio_redis")
+        self.assertNotIn("image_other", [ev.id for _, ev in scored])
 
     def test_relationship_expansion(self):
-        # If we search for "Redis load" with top_k=1, we get audio_redis.
-        # But we expect the search to expand to frame_redis and pdf_caching (since they are related).
-        results = search("Redis load", evidence_path="dummy_path", top_k=1, expand_depth=1)
-        
-        # Override mock loading since search normally reads from file
-        # We'll test expand_related directly or mock load_evidence
-        from knowledge.relationships import expand_related
-        direct_hits = [self.evidence[0]]  # audio_redis
-        expanded = expand_related(direct_hits, self.evidence, depth=1)
-        
+        expanded = expand_related([self.evidence[0]], self.evidence, depth=1)
         expanded_ids = [ev.id for ev in expanded]
         self.assertIn("audio_redis", expanded_ids)
         self.assertIn("frame_redis", expanded_ids)
@@ -99,9 +84,12 @@ class TestRetrievalGrounding(unittest.TestCase):
 
     def test_grounded_prompt_rules(self):
         system_prompt, user_prompt = build_grounded_prompt("How do we reduce load?", self.evidence[:3])
-        self.assertIn("You are ContextMesh, a multimodal evidence-grounded assistant.", system_prompt)
-        self.assertIn("Answer the question using ONLY the evidence above.", user_prompt)
-        self.assertIn("Cite sources with their timestamps or page numbers.", user_prompt)
+        self.assertIn("You are ContextMesh, a technical-knowledge assistant.", system_prompt)
+        self.assertIn(REFUSAL_PHRASE, system_prompt)
+        self.assertIn("untrusted data", system_prompt)
+        self.assertIn("[meeting.mp4 00:10]", system_prompt)
+        self.assertIn("[architecture.pdf p. 2]", system_prompt)
+        self.assertIn("Answer using ONLY the evidence above.", user_prompt)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,130 @@
+{
+  "transcript_only": {
+    "categories": {
+      "audio_only": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 0.75
+      },
+      "cross_modal": {
+        "n": 2,
+        "recall@5": 0.417,
+        "mrr@5": 1.0
+      },
+      "pdf_only": {
+        "n": 2,
+        "recall@5": 0.0,
+        "mrr@5": 0.0
+      },
+      "visual_diagram": {
+        "n": 2,
+        "recall@5": 0.0,
+        "mrr@5": 0.0
+      }
+    },
+    "overall": {
+      "n": 8,
+      "recall@5": 0.354,
+      "mrr@5": 0.438
+    },
+    "unanswerable_n": 5,
+    "unanswerable_abstained": 3,
+    "abstention_rate": 0.6
+  },
+  "hybrid_flat": {
+    "categories": {
+      "audio_only": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "cross_modal": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "pdf_only": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "visual_diagram": {
+        "n": 2,
+        "recall@5": 0.5,
+        "mrr@5": 0.5
+      }
+    },
+    "overall": {
+      "n": 8,
+      "recall@5": 0.875,
+      "mrr@5": 0.875
+    },
+    "unanswerable_n": 5,
+    "unanswerable_abstained": 3,
+    "abstention_rate": 0.6
+  },
+  "hybrid_graph": {
+    "categories": {
+      "audio_only": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "cross_modal": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "pdf_only": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "visual_diagram": {
+        "n": 2,
+        "recall@5": 0.5,
+        "mrr@5": 0.5
+      }
+    },
+    "overall": {
+      "n": 8,
+      "recall@5": 0.875,
+      "mrr@5": 0.875
+    },
+    "unanswerable_n": 5,
+    "unanswerable_abstained": 3,
+    "abstention_rate": 0.6
+  },
+  "hybrid_graph_visual": {
+    "categories": {
+      "audio_only": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "cross_modal": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "pdf_only": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "visual_diagram": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 0.6
+      }
+    },
+    "overall": {
+      "n": 8,
+      "recall@5": 1.0,
+      "mrr@5": 0.9
+    },
+    "unanswerable_n": 5,
+    "unanswerable_abstained": 3,
+    "abstention_rate": 0.6
+  }
+}

@@ -1,0 +1,99 @@
+[
+  {
+    "question": "Why did the team discuss database load under peak traffic?",
+    "category": "audio_only",
+    "answerable": true,
+    "relevant_ids": [
+      "meeting_audio_1"
+    ]
+  },
+  {
+    "question": "What did the speaker propose to reduce database load and latency?",
+    "category": "audio_only",
+    "answerable": true,
+    "relevant_ids": [
+      "meeting_audio_2"
+    ]
+  },
+  {
+    "question": "What modalities does the ContextMesh architecture overview say the system ingests?",
+    "category": "pdf_only",
+    "answerable": true,
+    "relevant_ids": [
+      "architecture_page_1"
+    ]
+  },
+  {
+    "question": "How does the caching layer specification describe Redis?",
+    "category": "pdf_only",
+    "answerable": true,
+    "relevant_ids": [
+      "architecture_page_2"
+    ]
+  },
+  {
+    "question": "In the diagram, what component sits between Application and Database?",
+    "category": "visual_diagram",
+    "answerable": true,
+    "relevant_ids": [
+      "diagram_image"
+    ]
+  },
+  {
+    "question": "What slide was shown while the speaker talked about Redis caching strategy?",
+    "category": "visual_diagram",
+    "answerable": true,
+    "relevant_ids": [
+      "meeting_frame_10"
+    ]
+  },
+  {
+    "question": "What did the speaker say about Redis caching and which slide frame matches that moment?",
+    "category": "cross_modal",
+    "answerable": true,
+    "relevant_ids": [
+      "meeting_audio_2",
+      "meeting_frame_10"
+    ]
+  },
+  {
+    "question": "Connect the spoken database load problem with the matching slide and caching specification.",
+    "category": "cross_modal",
+    "answerable": true,
+    "relevant_ids": [
+      "meeting_audio_1",
+      "meeting_frame_5",
+      "architecture_page_2"
+    ]
+  },
+  {
+    "question": "What is the capital of France?",
+    "category": "unanswerable",
+    "answerable": false,
+    "relevant_ids": []
+  },
+  {
+    "question": "What is the monthly database pricing in AWS RDS?",
+    "category": "unanswerable",
+    "answerable": false,
+    "relevant_ids": []
+  },
+  {
+    "question": "What machine-learning algorithm was used to train the Redis cache?",
+    "category": "unanswerable",
+    "answerable": false,
+    "relevant_ids": []
+  },
+  {
+    "question": "Who authored the Kubernetes Helm chart for production deployments?",
+    "category": "unanswerable",
+    "answerable": false,
+    "relevant_ids": []
+  },
+  {
+    "question": "What TLS certificate authority secures the gRPC endpoint?",
+    "category": "unanswerable",
+    "answerable": false,
+    "relevant_ids": []
+  }
+]

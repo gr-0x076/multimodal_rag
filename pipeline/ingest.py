@@ -1,9 +1,9 @@
+import glob
 import json
 import os
 import sys
-import glob
 from pathlib import Path
-from typing import List, Dict, Any
+from typing import Any, Dict, List, Optional
 
 # Ensure workspace root is on sys.path
 root_dir = str(Path(__file__).resolve().parent.parent)
@@ -11,10 +11,21 @@ if root_dir not in sys.path:
     sys.path.insert(0, root_dir)
 
 from knowledge.schema import Evidence
-from ingestion.audio import extract_audio_evidence, extract_entities
+from knowledge.relationships import (
+    DEFAULT_SEMANTIC_THRESHOLD,
+    TEMPORAL_TOLERANCE_S,
+    build_relationship_graph,
+)
+from ingestion.audio import (
+    extract_audio_evidence,
+    extract_entities,
+    segments_to_audio_evidence,
+)
 from ingestion.video import extract_video_evidence
 from ingestion.pdf import extract_pdf
 from ingestion.image import extract_image
+
+DEFAULT_EMBEDDING_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 
 
 def load_transcript(path: str) -> List[Dict[str, Any]]:
@@ -22,142 +33,129 @@ def load_transcript(path: str) -> List[Dict[str, Any]]:
         return json.load(f)
 
 
-def build_temporal_relationships(
-    audio_evidences: List[Evidence],
-    frame_evidences: List[Evidence],
-    window_seconds: float = 6.0
-) -> None:
-    """
-    Connect audio evidence objects with frame evidence objects that occur within a temporal window.
-    """
-    for audio_ev in audio_evidences:
-        if audio_ev.timestamp is None:
-            continue
-        audio_time = audio_ev.timestamp
-        for frame_ev in frame_evidences:
-            if frame_ev.timestamp is None:
-                continue
-            frame_time = frame_ev.timestamp
-            if abs(frame_time - audio_time) <= window_seconds:
-                if frame_ev.id not in audio_ev.relationships:
-                    audio_ev.relationships.append(frame_ev.id)
-                if audio_ev.id not in frame_ev.relationships:
-                    frame_ev.relationships.append(audio_ev.id)
+def _dedupe_paths(paths: List[str]) -> List[str]:
+    seen = set()
+    unique: List[str] = []
+    for p in paths:
+        resolved = str(Path(p).resolve())
+        if resolved not in seen:
+            seen.add(resolved)
+            unique.append(p)
+    return sorted(unique)
 
 
-def build_entity_relationships(all_evidences: List[Evidence]) -> None:
-    """
-    Connect evidence objects that share technical entities (cross-modal linking).
-    E.g. Audio discussing 'Redis' connects to PDF page discussing 'Redis' and Diagram image.
-    """
-    for i, ev_a in enumerate(all_evidences):
-        entities_a = set(e.lower() for e in ev_a.entities)
-        if not entities_a:
-            continue
-        for j, ev_b in enumerate(all_evidences):
-            if i >= j:
-                continue
-            entities_b = set(e.lower() for e in ev_b.entities)
-            if not entities_b:
-                continue
-            common = entities_a.intersection(entities_b)
-            if common:
-                if ev_b.id not in ev_a.relationships:
-                    ev_a.relationships.append(ev_b.id)
-                if ev_a.id not in ev_b.relationships:
-                    ev_b.relationships.append(ev_a.id)
+def _load_default_encoder(model_name: str = DEFAULT_EMBEDDING_MODEL):
+    try:
+        from sentence_transformers import SentenceTransformer
+
+        return SentenceTransformer(model_name)
+    except Exception as e:
+        print(f"Notice: Dense encoder unavailable ({e}). Proceeding with temporal + entity edges only.")
+        return None
 
 
 def ingest_all(
     data_dir: str = "data",
-    processed_dir: str = "data/processed"
+    processed_dir: str = "data/processed",
+    temporal_tolerance_s: float = TEMPORAL_TOLERANCE_S,
+    semantic_threshold: float = DEFAULT_SEMANTIC_THRESHOLD,
+    use_semantic_edges: bool = True,
+    whisper_model: str = "small.en",
+    window_s: float = 40.0,
+    overlap_s: float = 5.0,
+    diff_threshold: float = 0.85,
+    pixel_diff_threshold: float = 0.01,
+    min_interval_s: float = 3.0,
+    encoder: Optional[Any] = None,
 ) -> List[Evidence]:
     """
-    Runs unified multimodal ingestion over videos, audio, PDFs, and images.
-    Outputs unified evidence to data/processed/evidence.json.
+    Run unified multimodal ingestion over videos, audio, PDFs, and images.
+    Persists the connected Evidence graph to `data/processed/evidence.json`.
     """
     os.makedirs(processed_dir, exist_ok=True)
-    all_evidences: List[Evidence] = []
     audio_evidences: List[Evidence] = []
     frame_evidences: List[Evidence] = []
     pdf_evidences: List[Evidence] = []
     image_evidences: List[Evidence] = []
 
-    # 1. Ingest Video & Audio
-    video_candidates = glob.glob(os.path.join(data_dir, "raw", "*.mp4")) + glob.glob(os.path.join(data_dir, "*.mp4"))
-    video_path = video_candidates[0] if video_candidates else "data/raw/meeting.mp4"
+    # 1. Ingest Video & Audio (prefer data/raw/*.mp4, then data/*.mp4)
+    video_candidates = _dedupe_paths(
+        glob.glob(os.path.join(data_dir, "raw", "*.mp4"))
+        + glob.glob(os.path.join(data_dir, "*.mp4"))
+    )
 
-    if os.path.exists(video_path):
-        print(f"\n[1/4] Ingesting Video & Audio: {video_path}")
-        try:
-            audio_evidences = extract_audio_evidence(
+    if video_candidates:
+        for video_path in video_candidates:
+            source_name = os.path.basename(video_path)
+            print(f"\n[1/4] Ingesting Video & Audio: {video_path}")
+            vid_audio: List[Evidence] = []
+            try:
+                vid_audio = extract_audio_evidence(
+                    video_path,
+                    output_transcript_path=os.path.join(processed_dir, "transcript.json"),
+                    source_name=source_name,
+                    model_size=whisper_model,
+                    window_s=window_s,
+                    overlap_s=overlap_s,
+                )
+            except Exception as e:
+                print(f"Notice during audio extraction for {source_name}: {e}")
+
+            if not vid_audio:
+                # Only fall back to fixture transcript for the synthetic demo video
+                fallback_paths = [
+                    os.path.join(data_dir, "raw", "meeting_transcript.json"),
+                    os.path.join(data_dir, "meeting_transcript.json"),
+                ]
+                for fallback_path in fallback_paths:
+                    if os.path.exists(fallback_path):
+                        print(f"  - No speech extracted; using fallback transcript: {fallback_path}")
+                        transcript = load_transcript(fallback_path)
+                        vid_audio = segments_to_audio_evidence(
+                            transcript,
+                            source_name=source_name,
+                            confidence=0.9,
+                        )
+                        with open(os.path.join(processed_dir, "transcript.json"), "w", encoding="utf-8") as f:
+                            json.dump(transcript, f, indent=2, ensure_ascii=False)
+                        break
+
+            audio_evidences.extend(vid_audio)
+
+            # Extract deduplicated scene-change keyframes AND populate OCR text into content
+            vid_frames = extract_video_evidence(
                 video_path,
-                output_transcript_path=os.path.join(processed_dir, "transcript.json")
+                output_dir=os.path.join(processed_dir, "frames"),
+                source_name=source_name,
+                mode="scene",
+                diff_threshold=diff_threshold,
+                pixel_diff_threshold=pixel_diff_threshold,
+                min_interval_s=min_interval_s,
+                run_ocr=True,
             )
-        except Exception as e:
-            print(f"Notice during audio extraction: {e}")
-            audio_evidences = []
-
-        # If whisper extracted 0 segments (e.g. synthetic video with silent track), load fallback transcript
-        if len(audio_evidences) == 0:
-            fallback_transcript_paths = [
-                os.path.join(data_dir, "raw", "meeting_transcript.json"),
-                os.path.join(data_dir, "meeting_transcript.json")
-            ]
-            for fallback_path in fallback_transcript_paths:
-                if os.path.exists(fallback_path):
-                    print(f"  - Populating audio evidence from golden transcript: {fallback_path}")
-                    transcript = load_transcript(fallback_path)
-                    for i, segment in enumerate(transcript):
-                        audio_evidences.append(Evidence(
-                            id=f"meeting_audio_{i}",
-                            content=segment["text"],
-                            modality="audio",
-                            source=os.path.basename(video_path),
-                            timestamp=segment["start"],
-                            entities=extract_entities(segment["text"]),
-                            confidence=0.95,
-                            relationships=[],
-                            metadata={"start": segment["start"], "end": segment["end"]}
-                        ))
-                    # Save into processed transcript.json
-                    with open(os.path.join(processed_dir, "transcript.json"), "w", encoding="utf-8") as f:
-                        json.dump(transcript, f, indent=2, ensure_ascii=False)
-                    break
-
-        frame_evidences = extract_video_evidence(
-            video_path,
-            output_dir=os.path.join(processed_dir, "frames"),
-            interval_seconds=5
-        )
-        
-        # Enrich video frame content and entities using OCR/image extraction
-        for f_ev in frame_evidences:
-            frame_img_path = f_ev.metadata.get("frame_path")
-            if frame_img_path and os.path.exists(frame_img_path):
-                img_extracted = extract_image(frame_img_path)
-                f_ev.entities = extract_entities(img_extracted.content)
-            else:
-                f_ev.entities = extract_entities(f_ev.content)
-            
-    elif os.path.exists(os.path.join(processed_dir, "transcript.json")):
-        print(f"\n[1/4] Loading existing transcript from {processed_dir}/transcript.json...")
-        transcript = load_transcript(os.path.join(processed_dir, "transcript.json"))
-        for i, segment in enumerate(transcript):
-            audio_evidences.append(Evidence(
-                id=f"meeting_audio_{i}",
-                content=segment["text"],
-                modality="audio",
-                source="meeting.mp4",
-                timestamp=segment["start"],
-                entities=extract_entities(segment["text"]),
-                confidence=0.95,
-                relationships=[],
-                metadata={"start": segment["start"], "end": segment["end"]}
-            ))
+            frame_evidences.extend(vid_frames)
+    else:
+        transcript_candidates = [
+            os.path.join(processed_dir, "transcript.json"),
+            os.path.join(data_dir, "raw", "meeting_transcript.json"),
+            os.path.join(data_dir, "meeting_transcript.json"),
+        ]
+        for t_path in transcript_candidates:
+            if os.path.exists(t_path):
+                print(f"\n[1/4] No MP4 found; loading transcript from {t_path}")
+                transcript = load_transcript(t_path)
+                audio_evidences = segments_to_audio_evidence(
+                    transcript,
+                    source_name="meeting.mp4",
+                    confidence=0.95,
+                )
+                break
 
     # 2. Ingest PDFs
-    pdf_candidates = glob.glob(os.path.join(data_dir, "*.pdf")) + glob.glob(os.path.join(data_dir, "raw", "*.pdf"))
+    pdf_candidates = _dedupe_paths(
+        glob.glob(os.path.join(data_dir, "raw", "*.pdf"))
+        + glob.glob(os.path.join(data_dir, "*.pdf"))
+    )
     print(f"\n[2/4] Ingesting PDFs: {len(pdf_candidates)} found.")
     for pdf_file in pdf_candidates:
         print(f"  - Processing PDF: {pdf_file}")
@@ -166,43 +164,54 @@ def ingest_all(
             ev.entities = extract_entities(ev.content)
         pdf_evidences.extend(extracted)
 
-    # 3. Ingest Images / Diagrams
+    # 3. Ingest Standalone Images / Diagrams
     image_extensions = ("*.png", "*.jpg", "*.jpeg", "*.webp")
-    image_candidates = []
+    raw_images: List[str] = []
     for ext in image_extensions:
-        image_candidates.extend(glob.glob(os.path.join(data_dir, ext)))
-        image_candidates.extend(glob.glob(os.path.join(data_dir, "raw", ext)))
-
-    # Exclude extracted video frames from standalone image scan
-    image_candidates = [img for img in image_candidates if "frames" not in img]
+        raw_images.extend(glob.glob(os.path.join(data_dir, "raw", ext)))
+        raw_images.extend(glob.glob(os.path.join(data_dir, ext)))
+    processed_resolved = str(Path(processed_dir).resolve())
+    image_candidates = [
+        img for img in _dedupe_paths(raw_images)
+        if not str(Path(img).resolve()).startswith(processed_resolved)
+    ]
     print(f"\n[3/4] Ingesting Standalone Images: {len(image_candidates)} found.")
     for img_file in image_candidates:
         print(f"  - Processing Image: {img_file}")
         ev = extract_image(img_file)
-        ev.entities = extract_entities(ev.content)
+        ocr_text = ev.metadata.get("ocr_text", "")
+        ev.entities = extract_entities(ocr_text)
         image_evidences.append(ev)
 
-    # 4. Build Relationships (Temporal + Entity Cross-Modal)
-    print("\n[4/4] Building Cross-Modal & Temporal Relationships...")
-    build_temporal_relationships(audio_evidences, frame_evidences, window_seconds=6.0)
-    
+    # 4. Build Cross-Modal Relationship Graph (Temporal + Entity + Semantic)
+    print("\n[4/4] Building Cross-Modal Evidence Graph...")
     all_evidences = audio_evidences + frame_evidences + pdf_evidences + image_evidences
-    build_entity_relationships(all_evidences)
+    active_encoder = encoder if encoder is not None else (
+        _load_default_encoder() if use_semantic_edges else None
+    )
+    edges = build_relationship_graph(
+        all_evidences,
+        temporal_window=temporal_tolerance_s,
+        entity_min_overlap=1,
+        semantic_threshold=semantic_threshold,
+        encoder=active_encoder,
+    )
 
     # 5. Persist Unified Evidence JSON
     evidence_output_path = os.path.join(processed_dir, "evidence.json")
-    serialized_evidence = [ev.to_dict() for ev in all_evidences]
     with open(evidence_output_path, "w", encoding="utf-8") as f:
-        json.dump(serialized_evidence, f, indent=2, ensure_ascii=False)
+        json.dump([ev.to_dict() for ev in all_evidences], f, indent=2, ensure_ascii=False)
 
-    print(f"\n" + "=" * 55)
-    print(f" Unified Ingestion Summary:")
-    print(f"   Audio Segments : {len(audio_evidences)}")
-    print(f"   Video Frames   : {len(frame_evidences)}")
-    print(f"   PDF Pages      : {len(pdf_evidences)}")
+    edge_count = sum(len(nbrs) for nbrs in edges.values()) // 2
+    print("\n" + "=" * 55)
+    print(" Unified Ingestion Summary")
+    print(f"   Audio Windows  : {len(audio_evidences)}")
+    print(f"   Video Keyframes: {len(frame_evidences)}")
+    print(f"   PDF Chunks     : {len(pdf_evidences)}")
     print(f"   Images         : {len(image_evidences)}")
     print(f"   Total Evidence : {len(all_evidences)}")
-    print(f" Saved unified evidence graph to: {evidence_output_path}")
+    print(f"   Graph Edges    : {edge_count}")
+    print(f" Saved evidence graph to: {evidence_output_path}")
     print("=" * 55)
 
     return all_evidences

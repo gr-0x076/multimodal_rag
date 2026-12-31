@@ -86,7 +86,7 @@ def create_sample_video(output_path: str = "data/raw/meeting.mp4", duration_sec:
 
 def run_video_audio_tests():
     print("\n" + "=" * 50)
-    print("Testing Video & Audio Ingestion Pipeline (Person 1)")
+    print("Testing Video & Audio Ingestion Pipeline")
     print("=" * 50)
 
     sample_video_path = "data/raw/meeting.mp4"
@@ -98,7 +98,8 @@ def run_video_audio_tests():
     frame_evidences = extract_video_evidence(
         sample_video_path,
         output_dir="data/processed/frames",
-        interval_seconds=5
+        mode="scene",
+        run_ocr=True,
     )
     print(f"Extracted {len(frame_evidences)} frame evidence item(s):")
     for item in frame_evidences:
@@ -147,7 +148,7 @@ def run_video_audio_tests():
         assert item.timestamp is not None
 
     print("\n" + "=" * 50)
-    print(" All Person 1 Person Video/Audio Ingestion Tests Passed!")
+    print(" All Video/Audio Ingestion Tests Passed!")
     print("=" * 50)
 
 

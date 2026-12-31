@@ -81,33 +81,33 @@ def test_provenance_and_schema_integrity():
 
 
 def test_cross_modal_and_temporal_relationships():
-    """Validates that relationships exist between temporal events and cross-modal entity mentions."""
+    """Validates cross-modal entity/semantic links (and temporal links when video frames exist)."""
     evidence = load_evidence()
     evidence_by_id = {ev.id: ev for ev in evidence}
-    
+    modalities = {ev.modality for ev in evidence}
+
     has_temporal_link = False
     has_cross_modal_entity_link = False
-    
+
     for ev in evidence:
         for rel_id in ev.relationships:
             assert rel_id in evidence_by_id, f"Dangling relationship pointer: {ev.id} -> {rel_id}"
             target_ev = evidence_by_id[rel_id]
-            
-            # Check for temporal link between audio and frame
+
             if (ev.modality == "audio" and target_ev.modality == "video_frame") or \
                (ev.modality == "video_frame" and target_ev.modality == "audio"):
                 if ev.timestamp is not None and target_ev.timestamp is not None:
-                    if abs(ev.timestamp - target_ev.timestamp) <= 6.0:
+                    if abs(ev.timestamp - target_ev.timestamp) <= 10.0:
                         has_temporal_link = True
-            
-            # Check for cross-modal link between audio and PDF/Image
+
             if (ev.modality == "audio" and target_ev.modality in {"pdf", "image"}) or \
                (ev.modality in {"pdf", "image"} and target_ev.modality == "audio"):
                 has_cross_modal_entity_link = True
-                
-    assert has_temporal_link, "Expected at least one temporal relationship between Audio and Video Frame"
-    assert has_cross_modal_entity_link, "Expected at least one cross-modal entity relationship between Audio and PDF/Image"
-    print(" Verified both temporal links and cross-modal entity relationships.")
+
+    if "video_frame" in modalities:
+        assert has_temporal_link, "Expected at least one temporal relationship between Audio and Video Frame"
+    assert has_cross_modal_entity_link, "Expected at least one cross-modal relationship between Audio and PDF/Image"
+    print(" Verified cross-modal relationships (and temporal links when video frames are present).")
 
 
 def test_golden_query_evidence_chain():
@@ -155,7 +155,7 @@ def test_golden_query_evidence_chain():
 
 def run_all_integration_tests():
     print("=" * 60)
-    print("Running Milestone 2 End-to-End Integration Tests (Person 2)")
+    print("Running End-to-End Integration Tests")
     print("=" * 60)
     
     test_unified_evidence_loading()

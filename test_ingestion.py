@@ -58,7 +58,7 @@ def create_sample_assets():
 
 def run_tests():
     print("\n" + "=" * 50)
-    print("Testing Multimodal Ingestion Pipeline (Person 2)")
+    print("Testing Multimodal Ingestion Pipeline (PDF & Image)")
     print("=" * 50)
     
     create_sample_assets()
