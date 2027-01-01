@@ -22,6 +22,7 @@ it is itself fallible and should be benchmarked against human-labeled
 claim/evidence pairs rather than treated as an oracle.
 """
 
+from collections import Counter, deque
 import json
 import re
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Set, Tuple, Union
@@ -217,16 +218,77 @@ def _lookup_edge_status(
     return RelationshipStatus.VERIFIED
 
 
+def _deps_connect_all_ids(
+    unique_ids: Sequence[str],
+    edges: Sequence[Tuple[str, str]],
+) -> bool:
+    """Return True iff the undirected dependency edges connect every ID in `unique_ids`."""
+    if len(unique_ids) <= 1:
+        return True
+    id_set = set(unique_ids)
+    adjacency: Dict[str, Set[str]] = {eid: set() for eid in unique_ids}
+    for src, tgt in edges:
+        if src in id_set and tgt in id_set and src != tgt:
+            adjacency[src].add(tgt)
+            adjacency[tgt].add(src)
+    visited: Set[str] = {unique_ids[0]}
+    queue = deque([unique_ids[0]])
+    while queue:
+        cur = queue.popleft()
+        for nbr in adjacency[cur]:
+            if nbr not in visited:
+                visited.add(nbr)
+                queue.append(nbr)
+    return len(visited) == len(id_set)
+
+
+def _evaluate_depends_on(
+    raw_depends: Any,
+    verified_claim_ids: Set[str],
+    duplicate_claim_ids: Optional[Set[str]] = None,
+) -> Tuple[List[str], List[str]]:
+    if not raw_depends:
+        return [], []
+    if not isinstance(raw_depends, (list, tuple)):
+        return [str(raw_depends)], [f"Malformed depends_on field: {raw_depends!r}."]
+    unmet: List[str] = []
+    reasons: List[str] = []
+    dups = duplicate_claim_ids or set()
+    for dep_cid in raw_depends:
+        cid_str = str(dep_cid).strip() if dep_cid is not None else ""
+        if not cid_str:
+            unmet.append(str(dep_cid))
+            reasons.append("Malformed empty claim dependency in depends_on.")
+        elif cid_str in dups:
+            unmet.append(cid_str)
+            reasons.append(f"Dependent claim ID {cid_str!r} is ambiguous (duplicate).")
+        elif cid_str not in verified_claim_ids:
+            unmet.append(cid_str)
+            reasons.append(f"Dependent claim {cid_str!r} is not verified.")
+    return unmet, reasons
+
+
 def verify_relationship_dependencies(
     claim: Mapping[str, Any],
     relationship_store: Any = None,
     evidence_store: Optional[Mapping[str, Evidence]] = None,
     verified_claim_ids: Optional[Set[str]] = None,
+    duplicate_claim_ids: Optional[Set[str]] = None,
 ) -> Dict[str, Any]:
     """
-    Deterministically check whether all relationship dependencies required by a
-    claim are `verified`. Only `RelationshipStatus.VERIFIED` passes; `possible`,
-    `missing`, and `rejected` fail closed.
+    Deterministically check relationship dependencies under backend authority.
+
+    Policy (fail-closed):
+      - Whenever a claim cites 2+ distinct evidence IDs, relationship validation
+        is ALWAYS enforced by the backend regardless of whether the LLM set
+        `requires_relationship` (or set it to `false`).
+      - If explicit `relationship_dependencies` are supplied, every dependency
+        endpoint is validated (unknown/malformed endpoints fail closed). If the
+        explicit edges form a connected graph over all cited IDs, those minimal
+        dependencies are checked AND all remaining cited pairs are still checked
+        for `rejected` edges. Otherwise, all pairwise links are required.
+      - Only `RelationshipStatus.VERIFIED` satisfies a required edge; `possible`,
+        `missing`, and `rejected` fail closed.
     """
     evidence_ids = [
         eid.strip()
@@ -235,35 +297,85 @@ def verify_relationship_dependencies(
     ]
     unique_ids = list(dict.fromkeys(evidence_ids))
 
-    required_pairs: List[Tuple[str, str, str]] = []
+    explicit_pairs: List[Tuple[str, str, str]] = []
     seen_pairs: Set[Tuple[str, str]] = set()
+    invalid_dep_reasons: List[str] = []
 
-    for dep in claim.get("relationship_dependencies") or []:
+    raw_deps = claim.get("relationship_dependencies")
+    if raw_deps is not None and not isinstance(raw_deps, (list, tuple)):
+        invalid_dep_reasons.append("Malformed relationship_dependencies field; expected a list.")
+        raw_deps = []
+
+    for dep in raw_deps or []:
         if not isinstance(dep, Mapping):
+            invalid_dep_reasons.append(f"Malformed relationship dependency entry: {dep!r}.")
             continue
         src = str(dep.get("source") or dep.get("source_id") or "").strip()
         tgt = str(dep.get("target") or dep.get("target_id") or "").strip()
-        req = str(dep.get("required_status") or RelationshipStatus.VERIFIED)
-        if src and tgt and src != tgt:
-            key = (src, tgt) if src <= tgt else (tgt, src)
-            if key not in seen_pairs:
-                seen_pairs.add(key)
-                required_pairs.append((src, tgt, req))
+        req = str(dep.get("required_status") or RelationshipStatus.VERIFIED).strip().lower()
+        if not src or not tgt or src == tgt:
+            invalid_dep_reasons.append(f"Invalid relationship dependency endpoints: ({src!r}, {tgt!r}).")
+            continue
+        if req != RelationshipStatus.VERIFIED:
+            # Backend policy does not let an LLM weaken required_status below verified.
+            req = RelationshipStatus.VERIFIED
+        if evidence_store is not None and (src not in evidence_store or tgt not in evidence_store):
+            invalid_dep_reasons.append(
+                f"Unknown evidence ID in relationship dependency: ({src}, {tgt})."
+            )
+            continue
+        key = (src, tgt) if src <= tgt else (tgt, src)
+        if key not in seen_pairs:
+            seen_pairs.add(key)
+            explicit_pairs.append((src, tgt, req))
 
-    if claim.get("requires_relationship") and len(unique_ids) >= 2:
-        for i in range(len(unique_ids)):
-            for j in range(i + 1, len(unique_ids)):
-                src, tgt = unique_ids[i], unique_ids[j]
+    required_pairs: List[Tuple[str, str, str]] = list(explicit_pairs)
+    reasons: List[str] = list(invalid_dep_reasons)
+    has_rejected = False
+    all_valid = len(invalid_dep_reasons) == 0
+
+    all_cited_pairs: List[Tuple[str, str]] = [
+        (unique_ids[i], unique_ids[j])
+        for i in range(len(unique_ids))
+        for j in range(i + 1, len(unique_ids))
+    ]
+    explicit_edge_endpoints = [(src, tgt) for src, tgt, _ in explicit_pairs]
+    minimal_graph_connected = (
+        len(unique_ids) >= 2
+        and bool(explicit_pairs)
+        and _deps_connect_all_ids(unique_ids, explicit_edge_endpoints)
+    )
+
+    if len(unique_ids) >= 2:
+        if minimal_graph_connected:
+            # Minimal dependency graph covers all cited evidence; still guard against
+            # any explicitly rejected edge among the remaining cited pairs.
+            for src, tgt in all_cited_pairs:
+                key = (src, tgt) if src <= tgt else (tgt, src)
+                if key in seen_pairs:
+                    continue
+                actual = _lookup_edge_status(src, tgt, relationship_store, evidence_store)
+                if actual == RelationshipStatus.REJECTED:
+                    seen_pairs.add(key)
+                    required_pairs.append((src, tgt, RelationshipStatus.VERIFIED))
+        else:
+            if explicit_pairs:
+                reasons.append(
+                    "Explicit relationship_dependencies do not connect all cited evidence IDs; "
+                    "checking all pairwise relationships."
+                )
+            elif not claim.get("requires_relationship"):
+                reasons.append(
+                    "Multiple evidence IDs cited without requires_relationship; "
+                    "backend enforces pairwise relationship verification."
+                )
+            for src, tgt in all_cited_pairs:
                 key = (src, tgt) if src <= tgt else (tgt, src)
                 if key not in seen_pairs:
                     seen_pairs.add(key)
                     required_pairs.append((src, tgt, RelationshipStatus.VERIFIED))
 
     dependencies: List[Dict[str, Any]] = []
-    reasons: List[str] = []
-    has_rejected = False
-    all_valid = True
-
     for src, tgt, req in required_pairs:
         actual = _lookup_edge_status(src, tgt, relationship_store, evidence_store)
         dependencies.append({
@@ -285,17 +397,20 @@ def verify_relationship_dependencies(
 
     # Also check explicit claim-level prerequisites (`depends_on`) when provided
     unmet_claims: List[str] = []
-    raw_depends = claim.get("depends_on") or []
-    if verified_claim_ids is not None and raw_depends:
-        for dep_cid in raw_depends:
-            if dep_cid not in verified_claim_ids:
-                unmet_claims.append(str(dep_cid))
-                all_valid = False
-                reasons.append(f"Dependent claim {dep_cid!r} is not verified.")
+    if verified_claim_ids is not None:
+        unmet_claims, dep_reasons = _evaluate_depends_on(
+            claim.get("depends_on"),
+            verified_claim_ids,
+            duplicate_claim_ids=duplicate_claim_ids,
+        )
+        if unmet_claims:
+            all_valid = False
+            reasons.extend(dep_reasons)
 
     return {
         "valid": all_valid,
         "has_rejected": has_rejected,
+        "has_invalid_dependency": len(invalid_dep_reasons) > 0,
         "dependencies": dependencies,
         "unmet_claim_dependencies": unmet_claims,
         "reasons": reasons,
@@ -397,6 +512,27 @@ def verify_claim(
     if ignored_fields:
         reasons.append(f"Ignored untrusted claim field(s): {', '.join(ignored_fields)}.")
 
+    # Stage A0: Reject empty claim text immediately
+    if not claim_text:
+        reasons.append("Empty claim text cannot be verified.")
+        return {
+            "claim_id": claim_id,
+            "claim": claim_text,
+            "evidence_ids": list(claim.get("evidence_ids") or [])
+            if isinstance(claim.get("evidence_ids"), (list, tuple))
+            else [],
+            "status": CLAIM_UNSUPPORTED,
+            "reference_valid": False,
+            "relationship_valid": False,
+            "semantic_status": SEMANTIC_INSUFFICIENT,
+            "reference_check": {"valid": False, "status": CLAIM_UNSUPPORTED, "reason": "Empty claim text.", "evidence_ids": []},
+            "relationship_check": {"valid": False, "has_rejected": False, "has_invalid_dependency": False, "dependencies": [], "unmet_claim_dependencies": [], "reasons": []},
+            "relationship_dependencies": [],
+            "semantic_check": {"status": SEMANTIC_INSUFFICIENT, "checked": False, "explanation": "Empty claim text cannot be verified."},
+            "ignored_untrusted_fields": ignored_fields,
+            "reasons": reasons,
+        }
+
     # Stage A1: Deterministic evidence reference validation
     ref_check = validate_evidence_ids(claim, store)
     if not ref_check["valid"]:
@@ -412,7 +548,7 @@ def verify_claim(
             "relationship_valid": False,
             "semantic_status": None,
             "reference_check": ref_check,
-            "relationship_check": {"valid": False, "has_rejected": False, "dependencies": [], "reasons": []},
+            "relationship_check": {"valid": False, "has_rejected": False, "has_invalid_dependency": False, "dependencies": [], "unmet_claim_dependencies": [], "reasons": []},
             "relationship_dependencies": [],
             "semantic_check": None,
             "ignored_untrusted_fields": ignored_fields,
@@ -475,30 +611,130 @@ def verify_claims(
     evidence: Union[Sequence[Evidence], Mapping[str, Evidence]],
     relationship_store: Any = None,
     semantic_checker: Optional[SemanticChecker] = None,
+    *,
+    max_semantic_calls: Optional[int] = None,
+    enable_cache: bool = True,
+    stats_out: Optional[Dict[str, int]] = None,
 ) -> List[Dict[str, Any]]:
-    """Verify a list of structured claims independently against `evidence`."""
+    """
+    Verify structured claims independently against `evidence`.
+
+    Features:
+      - Order-independent (fixpoint) resolution for `depends_on` claim chains,
+        failing closed on cycles, unknown IDs, or duplicate `claim_id` values.
+      - Optional semantic-checker result caching by `(claim_text, sorted_evidence_ids)`
+        and `max_semantic_calls` budget (fails closed to `insufficient` when exceeded).
+    """
     store = _as_evidence_map(evidence)
     rel_store = (
         relationship_store
         if relationship_store is not None
         else build_relationship_store(list(store.values()))
     )
-    results: List[Dict[str, Any]] = []
-    verified_claim_ids: Set[str] = set()
 
-    for claim in claims:
-        res = verify_claim(
+    id_counts = Counter(
+        str(c["claim_id"]).strip()
+        for c in claims
+        if c.get("claim_id") is not None and str(c["claim_id"]).strip()
+    )
+    duplicate_claim_ids = {cid for cid, count in id_counts.items() if count > 1}
+
+    sem_cache: Dict[Tuple[str, Tuple[str, ...]], Dict[str, Any]] = {}
+    calls_made = 0
+    cache_hits = 0
+    budget_exceeded = 0
+
+    def _wrapped_checker(claim_text: str, evidence_items: List[Evidence]) -> Dict[str, Any]:
+        nonlocal calls_made, cache_hits, budget_exceeded
+        cache_key = (claim_text, tuple(sorted(ev.id for ev in evidence_items)))
+        if enable_cache and cache_key in sem_cache:
+            cache_hits += 1
+            return sem_cache[cache_key]
+        if max_semantic_calls is not None and calls_made >= max_semantic_calls:
+            budget_exceeded += 1
+            return {
+                "status": SEMANTIC_INSUFFICIENT,
+                "explanation": f"Semantic verification call budget ({max_semantic_calls}) exceeded; failing closed.",
+            }
+        calls_made += 1
+        assert semantic_checker is not None
+        result = semantic_checker(claim_text, evidence_items)
+        if enable_cache:
+            sem_cache[cache_key] = result
+        return result
+
+    active_checker: Optional[SemanticChecker] = _wrapped_checker if semantic_checker is not None else None
+
+    # Pass 1: evaluate references, relationship edges, and semantic support (ignoring depends_on)
+    base_results: List[Dict[str, Any]] = [
+        verify_claim(
             claim,
             evidence_store=store,
             relationship_store=rel_store,
-            semantic_checker=semantic_checker,
-            verified_claim_ids=verified_claim_ids,
+            semantic_checker=active_checker,
+            verified_claim_ids=None,
         )
-        results.append(res)
-        if res["status"] == CLAIM_SUPPORTED and res.get("claim_id"):
-            verified_claim_ids.add(str(res["claim_id"]))
+        for claim in claims
+    ]
 
-    return results
+    # Pass 2: order-independent fixpoint resolution for `depends_on` prerequisites
+    verified_claim_ids: Set[str] = set()
+    has_depends = [bool(c.get("depends_on")) for c in claims]
+    for idx, res in enumerate(base_results):
+        cid = str(res.get("claim_id")).strip() if res.get("claim_id") is not None else ""
+        if (
+            not has_depends[idx]
+            and res["status"] == CLAIM_SUPPORTED
+            and cid
+            and cid not in duplicate_claim_ids
+        ):
+            verified_claim_ids.add(cid)
+
+    changed = True
+    while changed:
+        changed = False
+        for idx, (claim, res) in enumerate(zip(claims, base_results)):
+            if not has_depends[idx] or res["status"] != CLAIM_SUPPORTED:
+                continue
+            unmet, _ = _evaluate_depends_on(
+                claim.get("depends_on"),
+                verified_claim_ids,
+                duplicate_claim_ids=duplicate_claim_ids,
+            )
+            if not unmet:
+                cid = str(res.get("claim_id")).strip() if res.get("claim_id") is not None else ""
+                if cid and cid not in duplicate_claim_ids and cid not in verified_claim_ids:
+                    verified_claim_ids.add(cid)
+                    changed = True
+
+    # Apply final `depends_on` outcome to every claim that declared prerequisites
+    for idx, (claim, res) in enumerate(zip(claims, base_results)):
+        if not has_depends[idx]:
+            continue
+        if not res["reference_valid"]:
+            continue
+        unmet, dep_reasons = _evaluate_depends_on(
+            claim.get("depends_on"),
+            verified_claim_ids,
+            duplicate_claim_ids=duplicate_claim_ids,
+        )
+        if unmet:
+            res["relationship_valid"] = False
+            res["relationship_check"]["valid"] = False
+            res["relationship_check"]["unmet_claim_dependencies"] = unmet
+            res["relationship_check"]["reasons"].extend(dep_reasons)
+            res["reasons"].extend(dep_reasons)
+            if res["status"] == CLAIM_SUPPORTED:
+                res["status"] = CLAIM_UNCERTAIN
+
+    if stats_out is not None:
+        stats_out.update({
+            "semantic_calls_made": calls_made,
+            "semantic_cache_hits": cache_hits,
+            "semantic_budget_exceeded": budget_exceeded,
+        })
+
+    return base_results
 
 
 def parse_claims(raw_output: str) -> Optional[List[Dict[str, Any]]]:

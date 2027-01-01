@@ -278,6 +278,196 @@ class TestClaimVerifier(unittest.TestCase):
             ref = client.answer("Unknown?", self.evidence)
         self.assertTrue(ref.refused)
         self.assertEqual(ref.answer, REFUSAL_PHRASE)
+        self.assertIn("semantic_stats", ans.metadata)
+
+    def test_omitted_or_false_requires_relationship_cannot_bypass_check(self):
+        # Omitted flag on multi-evidence claim MUST still enforce relationship validation
+        omitted = verify_claim(
+            {
+                "text": "The speaker explains the displayed PostgreSQL diagram.",
+                "evidence_ids": ["audio_001", "video_001"],
+            },
+            evidence_store=self.store,
+            semantic_checker=_always_entailed,
+        )
+        self.assertEqual(omitted["status"], CLAIM_UNCERTAIN)
+        self.assertFalse(omitted["relationship_valid"])
+        self.assertEqual(omitted["relationship_dependencies"][0]["actual_status"], RelationshipStatus.POSSIBLE)
+
+        # Explicit False flag MUST NOT bypass relationship validation either
+        explicit_false = verify_claim(
+            {
+                "text": "The speaker explains the displayed PostgreSQL diagram.",
+                "evidence_ids": ["audio_001", "video_001"],
+                "requires_relationship": False,
+            },
+            evidence_store=self.store,
+            semantic_checker=_always_entailed,
+        )
+        self.assertEqual(explicit_false["status"], CLAIM_UNCERTAIN)
+        self.assertFalse(explicit_false["relationship_valid"])
+
+    def test_minimal_connected_dependency_graph_and_bypass_guards(self):
+        a = Evidence(id="a", content="Service A calls B.", modality="audio", source="t.mp4", start_s=0.0, end_s=5.0)
+        b = Evidence(id="b", content="Service B writes to C.", modality="video_frame", source="t.mp4", start_s=3.0)
+        c = Evidence(id="c", content="Database C stores rows.", modality="pdf", source="d.pdf", page=1)
+        items = [a, b, c]
+        build_edges(items, encoder=None, temporal_tolerance_s=6.0)
+        set_relationship_status(items, "a", "b", RelationshipStatus.VERIFIED)
+        set_relationship_status(items, "b", "c", RelationshipStatus.VERIFIED)
+        store = {ev.id: ev for ev in items}
+
+        # Connected minimal chain [(a,b), (b,c)] succeeds even though (a,c) is missing
+        minimal_ok = verify_claim(
+            {
+                "text": "Service A reaches Database C through Service B.",
+                "evidence_ids": ["a", "b", "c"],
+                "relationship_dependencies": [
+                    {"source": "a", "target": "b"},
+                    {"source": "b", "target": "c"},
+                ],
+            },
+            evidence_store=store,
+            semantic_checker=_always_entailed,
+        )
+        self.assertEqual(minimal_ok["status"], CLAIM_SUPPORTED)
+        self.assertTrue(minimal_ok["relationship_valid"])
+
+        # Partial/disconnected dependencies [(a,b)] fail closed by checking all pairs
+        partial = verify_claim(
+            {
+                "text": "Service A reaches Database C through Service B.",
+                "evidence_ids": ["a", "b", "c"],
+                "relationship_dependencies": [{"source": "a", "target": "b"}],
+            },
+            evidence_store=store,
+            semantic_checker=_always_entailed,
+        )
+        self.assertEqual(partial["status"], CLAIM_UNCERTAIN)
+        self.assertFalse(partial["relationship_valid"])
+
+        # Unknown evidence ID inside relationship_dependencies fails closed
+        bad_dep = verify_claim(
+            {
+                "text": "Service A calls B.",
+                "evidence_ids": ["a", "b"],
+                "relationship_dependencies": [{"source": "a", "target": "ghost_999"}],
+            },
+            evidence_store=store,
+            semantic_checker=_always_entailed,
+        )
+        self.assertEqual(bad_dep["status"], CLAIM_UNCERTAIN)
+        self.assertFalse(bad_dep["relationship_valid"])
+        self.assertTrue(bad_dep["relationship_check"]["has_invalid_dependency"])
+
+        # Rejected edge between remaining cited pair (a,c) still blocks even with connected chain
+        set_relationship_status(items, "a", "c", RelationshipStatus.REJECTED)
+        blocked_by_rejected = verify_claim(
+            {
+                "text": "Service A reaches Database C through Service B.",
+                "evidence_ids": ["a", "b", "c"],
+                "relationship_dependencies": [
+                    {"source": "a", "target": "b"},
+                    {"source": "b", "target": "c"},
+                ],
+            },
+            evidence_store=store,
+            semantic_checker=_always_entailed,
+        )
+        self.assertEqual(blocked_by_rejected["status"], CLAIM_UNSUPPORTED)
+        self.assertTrue(blocked_by_rejected["relationship_check"]["has_rejected"])
+
+    def test_order_independent_depends_on_cycles_and_duplicate_ids(self):
+        set_relationship_status(self.evidence, "audio_001", "video_001", RelationshipStatus.VERIFIED)
+        # c3 appears BEFORE c1 and c2; topological fixpoint pass resolves it
+        ordered = verify_claims(
+            [
+                {
+                    "claim_id": "c3",
+                    "text": "Speaker explains PostgreSQL diagram.",
+                    "evidence_ids": ["audio_001", "video_001"],
+                    "depends_on": ["c1", "c2"],
+                },
+                {"claim_id": "c1", "text": "Audio mentions PostgreSQL.", "evidence_ids": ["audio_001"]},
+                {"claim_id": "c2", "text": "Frame shows PostgreSQL.", "evidence_ids": ["video_001"]},
+            ],
+            evidence=self.evidence,
+            semantic_checker=_always_entailed,
+        )
+        self.assertEqual([r["status"] for r in ordered], [CLAIM_SUPPORTED, CLAIM_SUPPORTED, CLAIM_SUPPORTED])
+
+        # Cyclic depends_on fails closed
+        cyclic = verify_claims(
+            [
+                {"claim_id": "x", "text": "Claim X.", "evidence_ids": ["audio_001"], "depends_on": ["y"]},
+                {"claim_id": "y", "text": "Claim Y.", "evidence_ids": ["audio_001"], "depends_on": ["x"]},
+            ],
+            evidence=self.evidence,
+            semantic_checker=_always_entailed,
+        )
+        self.assertEqual([r["status"] for r in cyclic], [CLAIM_UNCERTAIN, CLAIM_UNCERTAIN])
+
+        # Duplicate claim_id cannot satisfy depends_on
+        dup = verify_claims(
+            [
+                {"claim_id": "d1", "text": "Claim A.", "evidence_ids": ["audio_001"]},
+                {"claim_id": "d1", "text": "Claim B.", "evidence_ids": ["audio_001"]},
+                {"claim_id": "d2", "text": "Depends on d1.", "evidence_ids": ["audio_001"], "depends_on": ["d1"]},
+            ],
+            evidence=self.evidence,
+            semantic_checker=_always_entailed,
+        )
+        self.assertEqual(dup[2]["status"], CLAIM_UNCERTAIN)
+
+    def test_semantic_caching_call_budget_and_empty_claim_rejection(self):
+        call_count = 0
+
+        def counting_checker(claim_text, _items):
+            nonlocal call_count
+            call_count += 1
+            return {"status": SEMANTIC_ENTAILED, "explanation": "ok"}
+
+        stats = {}
+        results = verify_claims(
+            [
+                {"text": "PostgreSQL handles transactions.", "evidence_ids": ["audio_001"]},
+                {"text": "PostgreSQL handles transactions.", "evidence_ids": ["audio_001"]},
+                {"text": "Second distinct claim.", "evidence_ids": ["audio_001"]},
+                {"text": "   ", "evidence_ids": ["audio_001"]},
+            ],
+            evidence=self.evidence,
+            semantic_checker=counting_checker,
+            max_semantic_calls=1,
+            stats_out=stats,
+        )
+        self.assertEqual(call_count, 1)
+        self.assertEqual(stats["semantic_calls_made"], 1)
+        self.assertEqual(stats["semantic_cache_hits"], 1)
+        self.assertEqual(stats["semantic_budget_exceeded"], 1)
+        self.assertEqual(results[0]["status"], CLAIM_SUPPORTED)
+        self.assertEqual(results[1]["status"], CLAIM_SUPPORTED)
+        self.assertEqual(results[2]["status"], CLAIM_UNSUPPORTED)
+        self.assertEqual(results[3]["status"], CLAIM_UNSUPPORTED)
+
+    def test_groq_client_blocks_multi_evidence_claim_without_flag(self):
+        responses = [
+            json.dumps({
+                "claims": [
+                    {
+                        "claim_id": "c1",
+                        "text": "The speaker explains the diagram.",
+                        "evidence_ids": ["audio_001", "video_001"],
+                    }
+                ]
+            }),
+            json.dumps({"status": "entailed", "explanation": "Entailed if relationship held."}),
+        ]
+        client = GroqClient(api_key="test-key")
+        with patch.object(client, "complete", side_effect=responses):
+            ans = client.answer("Does the speaker explain the diagram?", self.evidence)
+        self.assertEqual(ans.metadata["claim_results"][0]["status"], CLAIM_UNCERTAIN)
+        self.assertFalse(ans.metadata["claim_results"][0]["relationship_valid"])
+        self.assertIn("Unverified / uncertain:", ans.answer)
 
 
 if __name__ == "__main__":

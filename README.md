@@ -39,10 +39,11 @@ Query ──► BM25 + dense (all-MiniLM-L6-v2) + RRF (k=60) + overlap deduplica
 | `retrieval/visual.py` | Optional lazy-loaded SigLIP (`google/siglip-base-patch16-224`) vision-first arm |
 | `retrieval/search.py` | `ContextMeshRetriever`: modality filter, query-supported 1-hop graph expansion, overlap deduplication, objective abstention cutoff |
 | `retrieval/grounding.py` | Single Source of Truth for `SYSTEM_PROMPT`, `STRUCTURED_CLAIMS_SYSTEM_PROMPT`, `REFUSAL_PHRASE`, and `UNVERIFIED_PHRASE` |
-| `retrieval/claim_verifier.py` | Fail-closed atomic claim verifier: evidence-ID validation, deterministic relationship checks, semantic entailment interface (`entailed`/`contradicted`/`insufficient`), partial-answer reconstruction |
+| `retrieval/claim_verifier.py` | Fail-closed atomic claim verifier: evidence-ID validation, backend-enforced relationship checks (minimal connected dependency graphs + `rejected`-pair guard), order-independent `depends_on` resolution, semantic caching/call budgets, partial-answer reconstruction |
 | `retrieval/verify.py` | Inline citation verifier for `[file p. X]`, `[file MM:SS]` (window membership), and `[file]` |
-| `llm/groq_client.py` | Honest `GroqClient` (`temperature=0.0`); structured claims + independent backend verification + citation check; raises on missing key/API error |
+| `llm/groq_client.py` | Honest `GroqClient` (`temperature=0.0`); structured claims + independent backend verification + `max_semantic_calls` budget + citation check; raises on missing key/API error |
 | `eval/eval.py` | Offline modality ablation reporting `Recall@K`, `MRR@K`, `all_required_modalities_recall`, `coverage`, `overall_abstention_rate`, `false_abstention_rate`, `unanswerable_recall`, `false_answer_rate`, and `answer_precision` |
+| `eval/eval_claims.py` | Dedicated claim-verifier harness (`--mode deterministic` offline / `--mode groq` live) over `eval/claim_eval.json` |
 | `app.py` | Streamlit UI (relationship status/signal table, `possible`-edge warnings, Claim Verification Details expander, video timestamp jump) + CLI entrypoint |
 | `requirements.lock.txt` | Frozen tested dependency versions from Python 3.11 `.venv` |
 
@@ -51,7 +52,7 @@ Query ──► BM25 + dense (all-MiniLM-L6-v2) + RRF (k=60) + overlap deduplica
 - **Explicit temporal spans & nullable confidence**: `Evidence` exposes `start_s` and `end_s` directly (`timestamp` stays synced as a compatibility alias), validates basic schema invariants on construction, and defaults `confidence` to `None` rather than an unexplained `1.0`.
 - **Relationship safety & lifecycle**: Auto-generated edges (`temporal_proximity`, `entity_overlap`, `semantic_similarity`) are stored as structured `edge_records` with `status = "possible"` and are **never** auto-promoted to `"verified"`. `set_relationship_status()` preserves manual `verified`/`rejected` decisions across `build_edges(..., preserve_decisions=True)` rebuilds; `rejected` edges are excluded from expansion.
 - **Query-supported graph expansion**: `_neighbor_has_query_support()` requires a 1-hop neighbor to pass dense, BM25, or SigLIP thresholds independently; temporal proximity alone can no longer inject unrelated frames into top-k.
-- **Fail-closed atomic claim verification**: `retrieval/claim_verifier.py` separates reference validity, relationship validity, and semantic entailment instead of collapsing them into one score. Untrusted LLM fields (`status`, `support_status`, `confidence`, `verified`) are ignored; missing semantic checkers fail closed to `insufficient`; non-JSON non-refusal outputs fail closed to `UNVERIFIED_PHRASE`.
+- **Fail-closed atomic claim verification**: `retrieval/claim_verifier.py` separates reference validity, relationship validity, and semantic entailment instead of collapsing them into one score. Untrusted LLM fields (`status`, `support_status`, `confidence`, `verified`) are ignored. **Multi-evidence claims (2+ distinct `evidence_ids`) ALWAYS undergo backend relationship verification regardless of whether the LLM sets `requires_relationship` (or sets it to `false`).** Connected minimal `relationship_dependencies` are accepted for 3+ IDs while still checking remaining cited pairs for `rejected` edges (disconnected or invalid dependency specs fail closed to all pairwise checks). `verify_claims()` resolves `depends_on` order-independently (failing closed on cycles and duplicate `claim_id`s), caches semantic checks, enforces `max_semantic_calls` (default `12` in `GroqClient`), and rejects empty claim text. Missing semantic checkers fail closed to `insufficient`; non-JSON non-refusal outputs fail closed to `UNVERIFIED_PHRASE`.
 - **Ingestion bug fixes caught on real multi-video runs**:
   1. `faster-whisper==1.2.1` + `av==19.2.0` fails with `open() got an unexpected keyword argument 'metadata_errors'`; `ingestion/audio.py` now catches that `TypeError` and decodes 16 kHz mono float32 waveforms via `ffmpeg`.
   2. `pipeline/ingest.py` previously fell back to `data/meeting_transcript.json` for *any* video whose audio failed; fallback is now restricted strictly to `meeting.mp4`, with per-video `transcript_<stem>.json` files.
@@ -95,12 +96,26 @@ Layer-1 abstention (all configs): `coverage = 0.833 (25/30)`, `overall_abstentio
 3. **Graph edge audit (29-node combined graph)**: 43 undirected edges, **0 `verified` / 43 `possible` / 0 `rejected`** (`18` temporal-only, `8` entity-only, `2` semantic-only, `15` multi-signal).
 4. **Keyframe interval sweep on `reel.mp4` (52.8s animated short video)**: `min_interval_s=1.0` → 49 frames, `1.5` → 34, `2.0` → 27, `3.0` → 18 (continuous animation triggers `pixel_diff > 0.01` on nearly every allowed step).
 
+### C. Claim-Verifier Evaluation (`eval/claim_eval.json`, 16 seed cases)
+
+Offline deterministic run (semantic checker disabled, fail-closed) saved in [eval/claim_results_deterministic.json](eval/claim_results_deterministic.json):
+
+| Metric | Value (`--mode deterministic`) | Notes |
+|---|---|---|
+| `reference_validation_accuracy` | `1.0` | Missing & fabricated evidence IDs caught deterministically |
+| `relationship_verification_accuracy` | `1.0` | Includes omitted/`false` `requires_relationship` bypass attempts, `rejected` edges, and unsupported same-modality pairs |
+| `false_supported_rate` | `0.0` | Fail-closed: zero unverified claims promoted to `supported` |
+| `false_unsupported_rate` | `0.0` | No verified claims downgraded to `unsupported` |
+| `claim_support_precision` / `claim_support_recall` | `None` / `0.0` | Semantic checker disabled offline; run `--mode groq` with `GROQ_API_KEY` |
+| `exact_status_accuracy` | `0.5` | Remaining 8 cases require live semantic entailment checking |
+| `atomic_claim_extraction_accuracy` | `None` | Not yet measured; awaits live LLM decomposition benchmark |
+
 ---
 
 ## Remaining Manual Validation Work
 
 These items still require user data, human labels, or a live API key:
-1. **Live Layer-2 & claim-verifier calibration**: `GROQ_API_KEY` is not yet configured in `.env`; set it and benchmark `make_llm_semantic_checker()` on 50–100 human-labeled `(claim, evidence_ids, expected_status)` triples (tracking false `entailed` leaks).
+1. **Live Layer-2 & claim-verifier calibration**: `GROQ_API_KEY` is not yet configured in `.env`; set it, expand `eval/claim_eval.json` to 50–100 human-labeled `(claim, evidence_ids, expected_status)` triples, and run `.venv/bin/python eval/eval_claims.py --mode groq --output eval/claim_results_groq.json` (also benchmarking atomic claim extraction accuracy).
 2. **Larger real-talk benchmark**: Add 20–30 minute technical talks (`.mp4`) + matching decks (`.pdf`) to `data/raw/` and expand `eval/eval_set_real.json` from 30 curated questions to 50–100 hand-labeled questions (including misleading-temporal and cross-modal contradiction cases).
 3. **Human-labeled relationship & entity checks**: Label 50–100 sampled audio–frame edges (`verified`/`rejected`) and 20–30 entity-extraction excerpts to measure precision/recall per signal.
 4. **Missed-slide rate on labeled slide talks**: Measure missed-slide vs duplicate rates against manually timestamped rapid (<3 s) slide transitions before changing `min_interval_s`, `diff_threshold`, or `pixel_diff_threshold`.
@@ -126,9 +141,12 @@ cp .env.example .env
 # 4. Ingest videos/PDFs/images in data/raw/ and data/
 .venv/bin/python -m pipeline.ingest
 
-# 5. Run full test suite (43 tests) & offline ablation eval
+# 5. Run full test suite (48 tests) & offline evals
 .venv/bin/pytest tests/ -v
 .venv/bin/python eval/eval.py --eval-set eval/eval_set_real.json --use-visual --output eval/results_real.json
+.venv/bin/python eval/eval_claims.py --mode deterministic --output eval/claim_results_deterministic.json
+# Live semantic verifier benchmark (requires GROQ_API_KEY in .env):
+# .venv/bin/python eval/eval_claims.py --mode groq --output eval/claim_results_groq.json
 
 # 6. Query via CLI or launch Streamlit UI
 .venv/bin/python app.py "What architecture was proposed to reduce database load?"

@@ -66,12 +66,14 @@ class GroqClient:
         temperature: float = 0.0,
         max_tokens: int = 1024,
         use_llm_semantic_checker: bool = True,
+        max_semantic_calls: Optional[int] = 12,
     ):
         self.api_key = api_key
         self.model = model or os.environ.get("GROQ_MODEL") or DEFAULT_MODEL
         self.temperature = temperature
         self.max_tokens = max_tokens
         self.use_llm_semantic_checker = use_llm_semantic_checker
+        self.max_semantic_calls = max_semantic_calls
 
     def complete(self, system_prompt: str, user_prompt: str) -> str:
         key = _resolve_api_key(self.api_key)
@@ -101,6 +103,7 @@ class GroqClient:
         verify_claim_level: bool = True,
         semantic_checker: Optional[SemanticChecker] = None,
         disable_semantic_checker: bool = False,
+        max_semantic_calls: Optional[int] = None,
     ) -> GroundedAnswer:
         # Objective abstention gate: empty evidence never hits the LLM.
         if not evidence:
@@ -200,11 +203,15 @@ class GroqClient:
 
         evidence_by_id = {ev.id: ev for ev in evidence}
         relationship_store = build_relationship_store(evidence)
+        call_budget = self.max_semantic_calls if max_semantic_calls is None else max_semantic_calls
+        verifier_stats: dict = {}
         claim_results = verify_claims(
             claims,
             evidence=evidence_by_id,
             relationship_store=relationship_store,
             semantic_checker=active_checker,
+            max_semantic_calls=call_budget,
+            stats_out=verifier_stats,
         )
         reconstructed = reconstruct_answer(claim_results, evidence_store=evidence_by_id)
         verified_answer, citations = verify_answer_with_citations(reconstructed, evidence)
@@ -225,6 +232,7 @@ class GroqClient:
                 "claim_results": claim_results,
                 "claim_summary": claim_summary,
                 "semantic_checker_enabled": active_checker is not None,
+                "semantic_stats": verifier_stats,
             },
         )
 

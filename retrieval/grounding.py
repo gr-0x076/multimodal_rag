@@ -45,7 +45,7 @@ STRUCTURED_CLAIMS_SYSTEM_PROMPT = f"""You are ContextMesh, a technical-knowledge
 Rules:
 1. Propose atomic factual claims supported ONLY by the evidence excerpts below.
 2. Every claim MUST list one or more `evidence_ids` chosen strictly from the allowed list below. Never invent evidence IDs.
-3. If a claim connects facts from two or more evidence items (for example, saying a speaker explains a slide/diagram or linking two components across excerpts), set `"requires_relationship": true`.
+3. When a claim cites multiple evidence IDs, the backend ALWAYS validates relationships between them regardless of any flag. For 3+ evidence IDs, you may optionally supply a minimal connected `relationship_dependencies` list of `{{{{"source": "...", "target": "..."}}}}` pairs; otherwise all pairwise links are required.
 4. Do NOT decide verification status or confidence yourself; the backend will independently verify every claim.
 5. If the evidence is insufficient to answer the question, reply EXACTLY:
    "{REFUSAL_PHRASE}"
@@ -57,8 +57,7 @@ Respond with JSON ONLY in this format (unless replying with the exact refusal ph
     {{{{
       "claim_id": "c1",
       "text": "One atomic factual statement.",
-      "evidence_ids": ["allowed_id"],
-      "requires_relationship": false
+      "evidence_ids": ["allowed_id"]
     }}}}
   ]
 }}}}
@@ -184,7 +183,7 @@ def build_structured_claims_prompt(
     user_msg = (
         f"QUESTION:\n{question}\n\n"
         f"Return JSON with atomic claims using ONLY these evidence_ids: [{allowed_ids}]. "
-        f"Set requires_relationship=true whenever a claim connects facts across multiple evidence items."
+        f"The backend will automatically verify relationships for any claim citing multiple evidence items."
     )
     return system_msg, user_msg
 

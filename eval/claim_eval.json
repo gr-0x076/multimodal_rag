@@ -1,0 +1,220 @@
+{
+  "description": "Dedicated claim-verifier evaluation seed set covering entailed, contradicted, insufficient, cross-modal/same-modality unverified relationships, omitted-flag bypasses, missing/fabricated IDs, and compound multi-fact claims. Expand with additional human-labeled real-talk examples before treating metrics as production reliability estimates.",
+  "evidence": [
+    {
+      "id": "audio_001",
+      "content": "PostgreSQL handles our transactions.",
+      "modality": "audio",
+      "source": "lecture.mp4",
+      "start_s": 240.0,
+      "end_s": 260.0
+    },
+    {
+      "id": "audio_002",
+      "content": "Our system supports ACID transactions with strict isolation.",
+      "modality": "audio",
+      "source": "lecture.mp4",
+      "start_s": 280.0,
+      "end_s": 300.0
+    },
+    {
+      "id": "video_001",
+      "content": "[Frame at 04:14] Diagram showing PostgreSQL connected to payment service.",
+      "modality": "video_frame",
+      "source": "lecture.mp4",
+      "start_s": 254.0,
+      "end_s": 254.0
+    },
+    {
+      "id": "video_002",
+      "content": "[Frame at 04:20] Redis caching layer diagram with 24 hour TTL.",
+      "modality": "video_frame",
+      "source": "lecture.mp4",
+      "start_s": 260.0,
+      "end_s": 260.0
+    },
+    {
+      "id": "pdf_001",
+      "content": "Caching Layer Specification: Redis is deployed as an in-memory cache to reduce database load and latency.",
+      "modality": "pdf",
+      "source": "architecture.pdf",
+      "page": 2
+    }
+  ],
+  "relationships": [
+    {"source": "audio_001", "target": "video_001", "status": "possible", "signals": {"temporal_proximity": true}},
+    {"source": "audio_001", "target": "video_002", "status": "rejected", "signals": {"temporal_proximity": true}},
+    {"source": "pdf_001", "target": "video_002", "status": "verified", "signals": {"entity_overlap": true, "explicit_reference": true}}
+  ],
+  "cases": [
+    {
+      "id": "entailed_audio",
+      "category": "entailed",
+      "claim": {"text": "The speaker says PostgreSQL handles transactions.", "evidence_ids": ["audio_001"]},
+      "expected_reference_valid": true,
+      "expected_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "expected_status": "supported"
+    },
+    {
+      "id": "entailed_pdf",
+      "category": "entailed",
+      "claim": {"text": "Redis is deployed as an in-memory cache to reduce database load and latency.", "evidence_ids": ["pdf_001"]},
+      "expected_reference_valid": true,
+      "expected_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "expected_status": "supported"
+    },
+    {
+      "id": "entailed_verified_edge",
+      "category": "entailed_verified_relationship",
+      "claim": {"text": "Both the specification and diagram describe Redis caching.", "evidence_ids": ["pdf_001", "video_002"]},
+      "expected_reference_valid": true,
+      "expected_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "expected_status": "supported"
+    },
+    {
+      "id": "contradicted_db",
+      "category": "contradicted",
+      "claim": {"text": "The speaker states that MySQL, not PostgreSQL, handles transactions.", "evidence_ids": ["audio_001"]},
+      "expected_reference_valid": true,
+      "expected_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "expected_status": "unsupported"
+    },
+    {
+      "id": "contradicted_ttl",
+      "category": "contradicted",
+      "claim": {"text": "The Redis diagram specifies a 5 minute TTL.", "evidence_ids": ["video_002"]},
+      "expected_reference_valid": true,
+      "expected_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "expected_status": "unsupported"
+    },
+    {
+      "id": "insufficient_outside_knowledge",
+      "category": "insufficient",
+      "claim": {"text": "PostgreSQL supports JSONB indexing and partitioning.", "evidence_ids": ["audio_001"]},
+      "expected_reference_valid": true,
+      "expected_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "expected_status": "unsupported"
+    },
+    {
+      "id": "insufficient_pricing",
+      "category": "insufficient",
+      "claim": {"text": "Redis costs $200 per month on AWS.", "evidence_ids": ["pdf_001"]},
+      "expected_reference_valid": true,
+      "expected_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "expected_status": "unsupported"
+    },
+    {
+      "id": "unsupported_cross_modal_flagged",
+      "category": "unsupported_cross_modal_relationship",
+      "claim": {
+        "text": "The speaker explains the payment-service diagram.",
+        "evidence_ids": ["audio_001", "video_001"],
+        "requires_relationship": true
+      },
+      "expected_reference_valid": true,
+      "expected_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "expected_status": "uncertain"
+    },
+    {
+      "id": "unsupported_cross_modal_omitted_flag",
+      "category": "omitted_flag_bypass",
+      "claim": {
+        "text": "The speaker explains the payment-service diagram.",
+        "evidence_ids": ["audio_001", "video_001"]
+      },
+      "expected_reference_valid": true,
+      "expected_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "expected_status": "uncertain"
+    },
+    {
+      "id": "unsupported_cross_modal_false_flag",
+      "category": "omitted_flag_bypass",
+      "claim": {
+        "text": "The speaker explains the payment-service diagram.",
+        "evidence_ids": ["audio_001", "video_001"],
+        "requires_relationship": false
+      },
+      "expected_reference_valid": true,
+      "expected_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "expected_status": "uncertain"
+    },
+    {
+      "id": "rejected_cross_modal_edge",
+      "category": "rejected_relationship",
+      "claim": {
+        "text": "While talking about PostgreSQL, the speaker explains the Redis TTL diagram.",
+        "evidence_ids": ["audio_001", "video_002"]
+      },
+      "expected_reference_valid": true,
+      "expected_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "expected_status": "unsupported"
+    },
+    {
+      "id": "unsupported_same_modality_inference",
+      "category": "unsupported_same_modality_relationship",
+      "claim": {
+        "text": "PostgreSQL specifically enforces strict isolation for our ACID transactions.",
+        "evidence_ids": ["audio_001", "audio_002"]
+      },
+      "expected_reference_valid": true,
+      "expected_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "expected_status": "uncertain"
+    },
+    {
+      "id": "missing_evidence_ids",
+      "category": "missing_reference",
+      "claim": {"text": "PostgreSQL handles transactions.", "evidence_ids": []},
+      "expected_reference_valid": false,
+      "expected_relationship_valid": false,
+      "expected_semantic_status": null,
+      "expected_status": "unsubstantiated_due_to_missing_reference"
+    },
+    {
+      "id": "fabricated_evidence_id",
+      "category": "fabricated_reference",
+      "claim": {"text": "PostgreSQL handles transactions.", "evidence_ids": ["audio_999"]},
+      "expected_reference_valid": false,
+      "expected_relationship_valid": false,
+      "expected_semantic_status": null,
+      "expected_status": "invalid_reference"
+    },
+    {
+      "id": "compound_multi_fact_claim",
+      "category": "compound_claim",
+      "claim": {
+        "text": "PostgreSQL handles transactions and Redis is used as an in-memory cache for the payment service.",
+        "evidence_ids": ["audio_001", "pdf_001"]
+      },
+      "expected_reference_valid": true,
+      "expected_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "expected_status": "uncertain"
+    },
+    {
+      "id": "untrusted_llm_status_override",
+      "category": "insufficient",
+      "claim": {
+        "text": "PostgreSQL handles transactions across five global regions.",
+        "evidence_ids": ["audio_001"],
+        "status": "supported",
+        "confidence": 0.99
+      },
+      "expected_reference_valid": true,
+      "expected_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "expected_status": "unsupported"
+    }
+  ]
+}
