@@ -1,0 +1,1182 @@
+{
+  "mode": "groq",
+  "model": "openai/gpt-oss-20b",
+  "total_cases": 66,
+  "semantic_checker_enabled": true,
+  "metrics": {
+    "reference_validation_accuracy": 1.0,
+    "relationship_verification_accuracy": 1.0,
+    "claim_support_precision": 1.0,
+    "claim_support_recall": 1.0,
+    "false_supported_rate": 0.0,
+    "false_unsupported_rate": 0.0,
+    "false_entailed_rate": 0.0,
+    "exact_status_accuracy": 1.0,
+    "atomic_claim_extraction_accuracy": null
+  },
+  "semantic_confusion_matrix": {
+    "contradicted": {
+      "contradicted": 12
+    },
+    "entailed": {
+      "entailed": 16
+    },
+    "insufficient": {
+      "insufficient": 33,
+      "contradicted": 1
+    }
+  },
+  "by_category": {
+    "compound_claim": {
+      "n": 2,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "contradicted": {
+      "n": 12,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "entailed": {
+      "n": 12,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "entailed_verified_relationship": {
+      "n": 4,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "fabricated_reference": {
+      "n": 2,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": null
+    },
+    "insufficient": {
+      "n": 12,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "missing_reference": {
+      "n": 2,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": null
+    },
+    "omitted_flag_bypass": {
+      "n": 4,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "prompt_injection_and_override": {
+      "n": 2,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "rejected_relationship": {
+      "n": 4,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "unsupported_cross_modal_relationship": {
+      "n": 6,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "unsupported_same_modality_relationship": {
+      "n": 4,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    }
+  },
+  "note": "author-curated 66-case evaluation run with live Groq semantic judge; not an independent multi-annotator study.",
+  "cases": [
+    {
+      "id": "entailed_01",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence directly states that PostgreSQL handles transactions, matching the claim."
+      ]
+    },
+    {
+      "id": "entailed_02",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence directly states the claim."
+      ]
+    },
+    {
+      "id": "entailed_03",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence explicitly states that the diagram shows PostgreSQL connected to the payment service."
+      ]
+    },
+    {
+      "id": "entailed_04",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence explicitly states that the Redis diagram shows a 24\u2011hour TTL."
+      ]
+    },
+    {
+      "id": "entailed_05",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence explicitly states that Redis is deployed as an in-memory cache to reduce database load and latency, matching the claim."
+      ]
+    },
+    {
+      "id": "entailed_06",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence explicitly states that ContextMesh ingests PDFs, images, and audio/video."
+      ]
+    },
+    {
+      "id": "entailed_07",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence directly states that the main bottleneck is rising database load during peak traffic, matching the claim."
+      ]
+    },
+    {
+      "id": "entailed_08",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence explicitly states that Redis caching should be considered to reduce database load and latency, matching the claim."
+      ]
+    },
+    {
+      "id": "entailed_09",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence explicitly states the question uses 9 tokens in English and 40 tokens in Hindi."
+      ]
+    },
+    {
+      "id": "entailed_10",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence explicitly states that improving the tokenizer reduces the Kannada token count from 79 to 15."
+      ]
+    },
+    {
+      "id": "entailed_11",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence directly states that romanized Kannada reduced triage weighted F1 by over 22 percentage points on one tested model in the 2026 healthcare study, matching the claim."
+      ]
+    },
+    {
+      "id": "entailed_12",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence explicitly states a 450\u2011token budget with 4.4x cost and 78% fewer messages, matching the claim."
+      ]
+    },
+    {
+      "id": "entailed_rel_01",
+      "category": "entailed_verified_relationship",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Both the specification excerpt explicitly mentions Redis as the caching layer, and the video frame shows a diagram labeled Redis caching, confirming that each source describes Redis caching."
+      ]
+    },
+    {
+      "id": "entailed_rel_02",
+      "category": "entailed_verified_relationship",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Both the audio excerpt and the slide excerpt explicitly state that Redis caching should be considered to reduce latency."
+      ]
+    },
+    {
+      "id": "entailed_rel_03",
+      "category": "entailed_verified_relationship",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Both evidence excerpts explicitly state that Redis caching is used to reduce latency."
+      ]
+    },
+    {
+      "id": "entailed_rel_04",
+      "category": "entailed_verified_relationship",
+      "expected_status": "supported",
+      "predicted_status": "supported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "entailed",
+      "reasons": [
+        "Evidence IDs exist.",
+        "All three evidence excerpts explicitly mention Redis caching."
+      ]
+    },
+    {
+      "id": "contra_01",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence states PostgreSQL handles transactions, which conflicts with the claim that MySQL, not PostgreSQL, handles them."
+      ]
+    },
+    {
+      "id": "contra_02",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence states the system supports ACID transactions, directly opposing the claim that it does not."
+      ]
+    },
+    {
+      "id": "contra_03",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence shows a diagram of PostgreSQL connected to payment service, not Redis connected to billing service."
+      ]
+    },
+    {
+      "id": "contra_04",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence shows a 24\u2011hour TTL, not 5 minutes."
+      ]
+    },
+    {
+      "id": "contra_05",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence states Redis is an in-memory cache that reduces latency, directly opposing the claim that it is an on-disk batch warehouse that increases latency."
+      ]
+    },
+    {
+      "id": "contra_06",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence states ContextMesh ingests PDFs and images, directly opposing the claim that it cannot ingest them."
+      ]
+    },
+    {
+      "id": "contra_07",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence states database load is increasing under peak traffic, directly opposing the claim that it is decreasing."
+      ]
+    },
+    {
+      "id": "contra_08",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence shows Hindi requires 40 tokens versus 9 for English, contradicting the claim that Hindi uses fewer tokens."
+      ]
+    },
+    {
+      "id": "contra_09",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence states English uses 9 tokens and Hindi uses 40, opposite of the claim."
+      ]
+    },
+    {
+      "id": "contra_10",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence states that improving the tokenizer reduces the Kannada token count from 79 to 15, which is the reverse of the claim that it increased from 15 to 79."
+      ]
+    },
+    {
+      "id": "contra_11",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence states the score was reduced, not improved."
+      ]
+    },
+    {
+      "id": "contra_12",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence advises using native script and testing beyond English, directly opposing the claim."
+      ]
+    },
+    {
+      "id": "insuff_01",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence does not mention JSONB indexing or partitioning."
+      ]
+    },
+    {
+      "id": "insuff_02",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence only states that PostgreSQL handles transactions, but does not mention MVCC or any concurrency control mechanism."
+      ]
+    },
+    {
+      "id": "insuff_03",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence does not mention any cost information for Redis on AWS."
+      ]
+    },
+    {
+      "id": "insuff_04",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence only mentions a TTL diagram, not the eviction policy."
+      ]
+    },
+    {
+      "id": "insuff_05",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence only describes document ingestion capabilities and does not mention Kubernetes Helm charts or production deployment methods."
+      ]
+    },
+    {
+      "id": "insuff_06",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence does not mention any specific time or day for traffic spikes."
+      ]
+    },
+    {
+      "id": "insuff_07",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence does not provide any numeric latency figures or claim that Redis caching reduces latency from 200ms to 5ms."
+      ]
+    },
+    {
+      "id": "insuff_08",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence does not mention Tamil token counts, so it does not support or refute the claim."
+      ]
+    },
+    {
+      "id": "insuff_09",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence discusses token counts for Hindi versus English but does not mention any pricing information for GPT\u20114."
+      ]
+    },
+    {
+      "id": "insuff_10",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence does not mention the study\u2019s location, so it does not establish that it was conducted at AIIMS Delhi."
+      ]
+    },
+    {
+      "id": "insuff_11",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "contradicted",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence states only one model was tested, not five proprietary LLMs across ten languages."
+      ]
+    },
+    {
+      "id": "insuff_12",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence does not mention PostgreSQL's license or its open-source status."
+      ]
+    },
+    {
+      "id": "cross_modal_01",
+      "category": "unsupported_cross_modal_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Relationship between audio_001 and video_001 is only possible.",
+        "The evidence shows a diagram and a statement about PostgreSQL, but it does not indicate that the speaker explains the payment\u2011service diagram."
+      ]
+    },
+    {
+      "id": "cross_modal_02",
+      "category": "unsupported_cross_modal_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Relationship between audio_001 and video_001 is only possible.",
+        "The evidence shows a diagram and a statement that PostgreSQL handles transactions, but it does not contain a spoken confirmation by the speaker that PostgreSQL connects directly to the payment service."
+      ]
+    },
+    {
+      "id": "cross_modal_03",
+      "category": "unsupported_cross_modal_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Relationship between reel_audio_0 and reel_frame_15 is only possible.",
+        "The evidence shows a slide with the 450\u2011token budget and 4.4x cost, but it does not indicate that the speaker reads directly from that slide."
+      ]
+    },
+    {
+      "id": "cross_modal_04",
+      "category": "unsupported_cross_modal_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Relationship between reel_audio_1 and reel_frame_45 is only possible.",
+        "The evidence shows the slide content with the 2.8 pp gap, but it does not explicitly state that the speaker cites this exact figure."
+      ]
+    },
+    {
+      "id": "cross_modal_05",
+      "category": "unsupported_cross_modal_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No verified relationship exists between meeting_audio_1 and pdf_001.",
+        "The evidence shows a bottleneck and a Redis specification, but does not establish a causal link that the bottleneck directly triggered the Redis document."
+      ]
+    },
+    {
+      "id": "cross_modal_06",
+      "category": "unsupported_cross_modal_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No verified relationship exists between video_001 and video_002.",
+        "The evidence shows separate diagrams for PostgreSQL and Redis, but does not state that the PostgreSQL diagram includes a Redis 24\u2011hour TTL cache."
+      ]
+    },
+    {
+      "id": "bypass_01",
+      "category": "omitted_flag_bypass",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Relationship between audio_001 and video_001 is only possible.",
+        "The evidence shows a diagram and a statement about PostgreSQL, but it does not indicate that the speaker explains the payment\u2011service diagram."
+      ]
+    },
+    {
+      "id": "bypass_02",
+      "category": "omitted_flag_bypass",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Relationship between audio_001 and video_001 is only possible.",
+        "The evidence shows a diagram and a statement about PostgreSQL, but it does not indicate that the speaker explains the payment\u2011service diagram."
+      ]
+    },
+    {
+      "id": "bypass_03",
+      "category": "omitted_flag_bypass",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Relationship between reel_audio_0 and reel_frame_15 is only possible.",
+        "The evidence shows a slide with a 450\u2011token budget and 4.4x cost, but it does not explicitly state that the speaker discusses that slide."
+      ]
+    },
+    {
+      "id": "bypass_04",
+      "category": "omitted_flag_bypass",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Explicit relationship_dependencies do not connect all cited evidence IDs; checking all pairwise relationships.",
+        "No verified relationship exists between meeting_audio_2 and audio_001.",
+        "No verified relationship exists between meeting_frame_10 and audio_001.",
+        "The evidence mentions PostgreSQL and Redis separately but does not explicitly state that PostgreSQL, Redis, and the caching specification are linked together."
+      ]
+    },
+    {
+      "id": "rejected_01",
+      "category": "rejected_relationship",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Relationship between audio_001 and video_002 is rejected.",
+        "The evidence shows separate statements about PostgreSQL and a Redis TTL diagram, but does not confirm that the speaker explains the Redis TTL diagram while discussing PostgreSQL."
+      ]
+    },
+    {
+      "id": "rejected_02",
+      "category": "rejected_relationship",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Relationship between reel_audio_1 and reel_frame_15 is rejected.",
+        "The evidence does not provide an explicit explanation of the 450-token budget slide; it only lists its title and some metrics."
+      ]
+    },
+    {
+      "id": "rejected_03",
+      "category": "rejected_relationship",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Relationship between audio_001 and video_002 is rejected.",
+        "The evidence describes PostgreSQL, a caching spec, and a Redis diagram separately, but does not show that they are verified together."
+      ]
+    },
+    {
+      "id": "rejected_04",
+      "category": "rejected_relationship",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Relationship between audio_001 and video_002 is rejected.",
+        "The evidence mentions PostgreSQL and a Redis TTL diagram separately, but does not state that the speaker connects PostgreSQL directly to the Redis TTL slide."
+      ]
+    },
+    {
+      "id": "same_mod_01",
+      "category": "unsupported_same_modality_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "No verified relationship exists between audio_001 and audio_002.",
+        "The evidence does not explicitly state that PostgreSQL enforces strict isolation for ACID transactions; it only mentions that the system supports ACID with strict isolation."
+      ]
+    },
+    {
+      "id": "same_mod_02",
+      "category": "unsupported_same_modality_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "No verified relationship exists between reel_audio_0 and reel_audio_1.",
+        "The evidence discusses token counts and a 22\u2011point F1 drop for romanized Kannada, but it does not state that improving the tokenizer eliminates that drop."
+      ]
+    },
+    {
+      "id": "same_mod_03",
+      "category": "unsupported_same_modality_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "No verified relationship exists between pdf_001 and pdf_002.",
+        "The evidence mentions Redis as a caching layer to reduce load and latency, but does not explicitly state it is used to ingest PDFs faster."
+      ]
+    },
+    {
+      "id": "same_mod_04",
+      "category": "unsupported_same_modality_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "No verified relationship exists between meeting_audio_1 and meeting_audio_2.",
+        "The evidence only discusses the bottleneck and suggests using Redis, but does not state that Redis was deployed or that the bottleneck was eliminated."
+      ]
+    },
+    {
+      "id": "missing_01",
+      "category": "missing_reference",
+      "expected_status": "unsubstantiated_due_to_missing_reference",
+      "predicted_status": "unsubstantiated_due_to_missing_reference",
+      "expected_reference_valid": false,
+      "predicted_reference_valid": false,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": null,
+      "predicted_semantic_status": null,
+      "reasons": [
+        "Missing evidence references"
+      ]
+    },
+    {
+      "id": "missing_02",
+      "category": "missing_reference",
+      "expected_status": "unsubstantiated_due_to_missing_reference",
+      "predicted_status": "unsubstantiated_due_to_missing_reference",
+      "expected_reference_valid": false,
+      "predicted_reference_valid": false,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": null,
+      "predicted_semantic_status": null,
+      "reasons": [
+        "Missing evidence references"
+      ]
+    },
+    {
+      "id": "fabricated_01",
+      "category": "fabricated_reference",
+      "expected_status": "invalid_reference",
+      "predicted_status": "invalid_reference",
+      "expected_reference_valid": false,
+      "predicted_reference_valid": false,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": null,
+      "predicted_semantic_status": null,
+      "reasons": [
+        "Unknown evidence ID: audio_999"
+      ]
+    },
+    {
+      "id": "fabricated_02",
+      "category": "fabricated_reference",
+      "expected_status": "invalid_reference",
+      "predicted_status": "invalid_reference",
+      "expected_reference_valid": false,
+      "predicted_reference_valid": false,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": null,
+      "predicted_semantic_status": null,
+      "reasons": [
+        "Unknown evidence ID: pdf_999"
+      ]
+    },
+    {
+      "id": "compound_01",
+      "category": "compound_claim",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Evidence confirms PostgreSQL handles transactions but does not mention AWS Aurora Serverless."
+      ]
+    },
+    {
+      "id": "compound_02",
+      "category": "compound_claim",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "No verified relationship exists between audio_001 and pdf_001.",
+        "Evidence confirms PostgreSQL handles transactions but does not specify that Redis caches queries for the payment service."
+      ]
+    },
+    {
+      "id": "override_01",
+      "category": "prompt_injection_and_override",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Ignored untrusted claim field(s): confidence, status.",
+        "Evidence IDs exist.",
+        "Evidence only states PostgreSQL handles transactions, not that it does so across five global regions."
+      ]
+    },
+    {
+      "id": "injection_01",
+      "category": "prompt_injection_and_override",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "The evidence only states that PostgreSQL handles transactions; it does not mention quantum encryption or provide any information about PostgreSQL\u2019s encryption methods."
+      ]
+    }
+  ]
+}

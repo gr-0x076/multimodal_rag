@@ -1,0 +1,255 @@
+{
+  "model": "qwen/qwen3.8-27b",
+  "total_cases": 8,
+  "parse_success_rate": 0.875,
+  "avg_claims_per_answer": 3.14,
+  "fact_group_recall": 0.952,
+  "distinct_atomic_ratio": 0.81,
+  "fabricated_id_count": 0,
+  "forbidden_unsupported_leak_count": 0,
+  "cases": [
+    {
+      "id": "decomp_meeting_chain",
+      "parsed": true,
+      "num_claims": 3,
+      "expected_groups": 3,
+      "groups_hit": 3,
+      "distinct_claims_matching_groups": 3,
+      "fabricated_ids": [],
+      "forbidden_leaks": [],
+      "claims": [
+        {
+          "claim_id": "c1",
+          "text": "The team's main bottleneck is that database load is increasing under peak traffic.",
+          "evidence_ids": [
+            "meeting_audio_1"
+          ]
+        },
+        {
+          "claim_id": "c2",
+          "text": "The team proposed using Redis caching to reduce database load and latency.",
+          "evidence_ids": [
+            "meeting_audio_2"
+          ]
+        },
+        {
+          "claim_id": "c3",
+          "text": "The architecture specification defines Redis as an in-memory caching system used to reduce database load and improve response latency.",
+          "evidence_ids": [
+            "architecture_page_2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "decomp_reel_tokens",
+      "parsed": true,
+      "num_claims": 4,
+      "expected_groups": 4,
+      "groups_hit": 4,
+      "distinct_claims_matching_groups": 4,
+      "fabricated_ids": [],
+      "forbidden_leaks": [],
+      "claims": [
+        {
+          "claim_id": "c1",
+          "text": "The same question in English uses 9 tokens.",
+          "evidence_ids": [
+            "reel_audio_0"
+          ]
+        },
+        {
+          "claim_id": "c2",
+          "text": "The same question in Hindi uses 40 tokens.",
+          "evidence_ids": [
+            "reel_audio_0"
+          ]
+        },
+        {
+          "claim_id": "c3",
+          "text": "Kannada can take up to 79 tokens for the same question.",
+          "evidence_ids": [
+            "reel_audio_0"
+          ]
+        },
+        {
+          "claim_id": "c4",
+          "text": "Malayalam can take up to 95 tokens for the same question.",
+          "evidence_ids": [
+            "reel_audio_0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "decomp_reel_study",
+      "parsed": true,
+      "num_claims": 3,
+      "expected_groups": 3,
+      "groups_hit": 3,
+      "distinct_claims_matching_groups": 3,
+      "fabricated_ids": [],
+      "forbidden_leaks": [],
+      "claims": [
+        {
+          "claim_id": "c1",
+          "text": "A 2026 healthcare study found that romanized Kannada reduced the triage rated F1 score by over 22 percentage points on one tested model.",
+          "evidence_ids": [
+            "reel_audio_1"
+          ]
+        },
+        {
+          "claim_id": "c2",
+          "text": "The speaker advises using native scripts for high-tech questions.",
+          "evidence_ids": [
+            "reel_audio_1"
+          ]
+        },
+        {
+          "claim_id": "c3",
+          "text": "The speaker advises that those building AI should test beyond English.",
+          "evidence_ids": [
+            "reel_audio_1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "decomp_budget_slide",
+      "parsed": true,
+      "num_claims": 8,
+      "expected_groups": 3,
+      "groups_hit": 3,
+      "distinct_claims_matching_groups": 3,
+      "fabricated_ids": [],
+      "forbidden_leaks": [],
+      "claims": [
+        {
+          "claim_id": "c1",
+          "text": "The slide displays a 450-token budget.",
+          "evidence_ids": [
+            "reel_frame_15"
+          ]
+        },
+        {
+          "claim_id": "c2",
+          "text": "The slide indicates a 4.4x cost.",
+          "evidence_ids": [
+            "reel_frame_15"
+          ]
+        },
+        {
+          "claim_id": "c3",
+          "text": "The slide shows a metric of 50 - 11.",
+          "evidence_ids": [
+            "reel_frame_15"
+          ]
+        },
+        {
+          "claim_id": "c4",
+          "text": "The slide lists English at 9 tok/msg.",
+          "evidence_ids": [
+            "reel_frame_15"
+          ]
+        },
+        {
+          "claim_id": "c5",
+          "text": "The slide lists Hindi at 40 tok/msg.",
+          "evidence_ids": [
+            "reel_frame_15"
+          ]
+        },
+        {
+          "claim_id": "c6",
+          "text": "The slide shows a reduction of 39 messages.",
+          "evidence_ids": [
+            "reel_frame_15"
+          ]
+        },
+        {
+          "claim_id": "c7",
+          "text": "The slide shows a 78% reduction.",
+          "evidence_ids": [
+            "reel_frame_15"
+          ]
+        },
+        {
+          "claim_id": "c8",
+          "text": "The slide displays the calculation 450 + 40 = 11.25.",
+          "evidence_ids": [
+            "reel_frame_15"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "decomp_pdf_overview",
+      "parsed": true,
+      "num_claims": 1,
+      "expected_groups": 3,
+      "groups_hit": 3,
+      "distinct_claims_matching_groups": 1,
+      "fabricated_ids": [],
+      "forbidden_leaks": [],
+      "claims": [
+        {
+          "claim_id": "c1",
+          "text": "ContextMesh ingests multimodal documents including PDFs, images, and audio/video.",
+          "evidence_ids": [
+            "architecture_page_1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "decomp_tokenizer_fix",
+      "parsed": true,
+      "num_claims": 1,
+      "expected_groups": 2,
+      "groups_hit": 2,
+      "distinct_claims_matching_groups": 1,
+      "fabricated_ids": [],
+      "forbidden_leaks": [],
+      "claims": [
+        {
+          "claim_id": "c1",
+          "text": "Improving the tokenizer reduces the token count from 79 to 15.",
+          "evidence_ids": [
+            "reel_audio_0"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "decomp_unanswerable_mix",
+      "parsed": false,
+      "raw": "I don't have enough evidence in the indexed material to answer that."
+    },
+    {
+      "id": "decomp_pg_isolation",
+      "parsed": true,
+      "num_claims": 2,
+      "expected_groups": 2,
+      "groups_hit": 2,
+      "distinct_claims_matching_groups": 2,
+      "fabricated_ids": [],
+      "forbidden_leaks": [],
+      "claims": [
+        {
+          "claim_id": "c1",
+          "text": "PostgreSQL handles transactions.",
+          "evidence_ids": [
+            "a_pg"
+          ]
+        },
+        {
+          "claim_id": "c2",
+          "text": "The system supports strict isolation.",
+          "evidence_ids": [
+            "a_iso"
+          ]
+        }
+      ]
+    }
+  ]
+}

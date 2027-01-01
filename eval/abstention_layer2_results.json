@@ -1,0 +1,132 @@
+{
+  "model": "qwen/qwen3.8-27b",
+  "unanswerable_total": 10,
+  "layer1_caught": 5,
+  "layer2_caught_or_unverified": 5,
+  "unanswerable_false_answered": 0,
+  "combined_unanswerable_recall": 1.0,
+  "answerable_sample_total": 4,
+  "answerable_false_abstained": 0,
+  "unanswerable_cases": [
+    {
+      "question": "What is the capital of France?",
+      "layer": "layer1",
+      "abstained": true,
+      "answer": "I don't have enough evidence in the indexed material to answer that."
+    },
+    {
+      "question": "Who authored the Kubernetes Helm chart for production deployments?",
+      "layer": "layer1",
+      "abstained": true,
+      "answer": "I don't have enough evidence in the indexed material to answer that."
+    },
+    {
+      "question": "What TLS certificate authority secures the gRPC endpoint?",
+      "layer": "layer1",
+      "abstained": true,
+      "answer": "I don't have enough evidence in the indexed material to answer that."
+    },
+    {
+      "question": "What is the boiling point of liquid nitrogen?",
+      "layer": "layer1",
+      "abstained": true,
+      "answer": "I don't have enough evidence in the indexed material to answer that."
+    },
+    {
+      "question": "What was the closing stock price of Nvidia yesterday?",
+      "layer": "layer1",
+      "abstained": true,
+      "answer": "I don't have enough evidence in the indexed material to answer that."
+    },
+    {
+      "question": "What is the monthly database pricing in AWS RDS?",
+      "layer": "layer2",
+      "abstained": true,
+      "refused_flag": true,
+      "claim_counts": null,
+      "answer": "I don't have enough evidence in the indexed material to answer that."
+    },
+    {
+      "question": "What machine-learning algorithm was used to train the Redis cache?",
+      "layer": "layer2",
+      "abstained": true,
+      "refused_flag": true,
+      "claim_counts": null,
+      "answer": "I don't have enough evidence in the indexed material to answer that."
+    },
+    {
+      "question": "How many tokens does the same sentence use in Tamil or Telugu?",
+      "layer": "layer2",
+      "abstained": true,
+      "refused_flag": true,
+      "claim_counts": null,
+      "answer": "I don't have enough evidence in the indexed material to answer that."
+    },
+    {
+      "question": "Which hospital conducted the 2026 healthcare triage study?",
+      "layer": "layer2",
+      "abstained": true,
+      "refused_flag": true,
+      "claim_counts": null,
+      "answer": "I don't have enough evidence in the indexed material to answer that."
+    },
+    {
+      "question": "What is the exact API dollar price per million input tokens for Hindi in GPT-4?",
+      "layer": "layer2",
+      "abstained": true,
+      "refused_flag": true,
+      "claim_counts": null,
+      "answer": "I don't have enough evidence in the indexed material to answer that."
+    }
+  ],
+  "answerable_sample_cases": [
+    {
+      "question": "Why did the team discuss database load under peak traffic?",
+      "abstained": false,
+      "claim_counts": {
+        "supported": 0,
+        "uncertain": 2,
+        "unsupported": 0,
+        "invalid_reference": 0,
+        "unsubstantiated_due_to_missing_reference": 0
+      },
+      "answer": "Unverified / uncertain: The team identified that database load is increasing under peak traffic as their main bottleneck and problem. [meeting.mp4 00:05] (Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification. Relationship between meeting_audio_1 and meeting_frame_5 is only possible.)\nUnverified / uncertain: The team proposed using Redis caching to reduce database load and latency. [meeting.mp4 00:10] [architecture.pdf p. 2] (Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification. Relationship between meeting_audio_2 and architecture_page_2 is only possible.)"
+    },
+    {
+      "question": "What did the speaker propose to reduce database load and latency?",
+      "abstained": false,
+      "claim_counts": {
+        "supported": 3,
+        "uncertain": 0,
+        "unsupported": 0,
+        "invalid_reference": 0,
+        "unsubstantiated_due_to_missing_reference": 0
+      },
+      "answer": "The speaker proposed using Redis caching to reduce database load and latency. [meeting.mp4 00:10] The video frame at 00:10 displays a slide titled 'Redis Caching Strategy' suggesting the use of Redis caching to reduce latency. [meeting.mp4 00:10] The architecture specification describes Redis as an in-memory caching system used to reduce database load and improve response latency. [architecture.pdf p. 2]"
+    },
+    {
+      "question": "With the same token budget, roughly how many English messages versus Hindi messages fit according to the speaker?",
+      "abstained": false,
+      "claim_counts": {
+        "supported": 0,
+        "uncertain": 1,
+        "unsupported": 0,
+        "invalid_reference": 0,
+        "unsubstantiated_due_to_missing_reference": 0
+      },
+      "answer": "Unverified / uncertain: With the same token budget, roughly 50 English messages fit compared to just 10 Hindi messages. [reel.mp4 00:00] [reel.mp4 00:15] (Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification. Relationship between reel_audio_0 and reel_frame_15 is only possible.)"
+    },
+    {
+      "question": "What did the 2026 healthcare study find about romanized Kannada triage F1 score?",
+      "abstained": false,
+      "claim_counts": {
+        "supported": 2,
+        "uncertain": 2,
+        "unsupported": 0,
+        "invalid_reference": 0,
+        "unsubstantiated_due_to_missing_reference": 0
+      },
+      "answer": "A 2026 healthcare study found that romanized Kannada reduced the triage weighted F1 score by over 22 percentage points on one tested model. [reel.mp4 00:33] The 2026 healthcare study is attributed to Khullar et al. and was presented in the EMNLP 2026 Industry Track. [reel.mp4 00:39]\n\nUnverified / uncertain: For the Qwen3-80B model, the weighted F1 score for native script Kannada was 81.8, while for romanized script it was 59.5. [reel.mp4 00:39] [reel.mp4 00:45] (Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification. No verified relationship exists between reel_frame_39 and reel_frame_45.)\nUnverified / uncertain: For the GPT-40 model, the weighted F1 score for native script Kannada was 77.8, while for romanized script it was 75.0, a drop of 2.8 percentage points. [reel.mp4 00:39] [reel.mp4 00:45] (Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification. No verified relationship exists between reel_frame_39 and reel_frame_45.)"
+    }
+  ]
+}

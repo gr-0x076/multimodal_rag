@@ -1,6 +1,6 @@
 {
   "mode": "deterministic",
-  "total_cases": 16,
+  "total_cases": 66,
   "semantic_checker_enabled": false,
   "metrics": {
     "reference_validation_accuracy": 1.0,
@@ -9,13 +9,87 @@
     "claim_support_recall": 0.0,
     "false_supported_rate": 0.0,
     "false_unsupported_rate": 0.0,
-    "exact_status_accuracy": 0.5,
+    "false_entailed_rate": 0.0,
+    "exact_status_accuracy": 0.348,
     "atomic_claim_extraction_accuracy": null
+  },
+  "semantic_confusion_matrix": {
+    "contradicted": {
+      "insufficient": 12
+    },
+    "entailed": {
+      "insufficient": 16
+    },
+    "insufficient": {
+      "insufficient": 34
+    }
+  },
+  "by_category": {
+    "compound_claim": {
+      "n": 2,
+      "exact_status_accuracy": 0.5,
+      "relationship_accuracy": 1.0
+    },
+    "contradicted": {
+      "n": 12,
+      "exact_status_accuracy": 0.0,
+      "relationship_accuracy": 1.0
+    },
+    "entailed": {
+      "n": 12,
+      "exact_status_accuracy": 0.0,
+      "relationship_accuracy": 1.0
+    },
+    "entailed_verified_relationship": {
+      "n": 4,
+      "exact_status_accuracy": 0.0,
+      "relationship_accuracy": 1.0
+    },
+    "fabricated_reference": {
+      "n": 2,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": null
+    },
+    "insufficient": {
+      "n": 12,
+      "exact_status_accuracy": 0.0,
+      "relationship_accuracy": 1.0
+    },
+    "missing_reference": {
+      "n": 2,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": null
+    },
+    "omitted_flag_bypass": {
+      "n": 4,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "prompt_injection_and_override": {
+      "n": 2,
+      "exact_status_accuracy": 0.0,
+      "relationship_accuracy": 1.0
+    },
+    "rejected_relationship": {
+      "n": 4,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "unsupported_cross_modal_relationship": {
+      "n": 6,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    },
+    "unsupported_same_modality_relationship": {
+      "n": 4,
+      "exact_status_accuracy": 1.0,
+      "relationship_accuracy": 1.0
+    }
   },
   "note": "deterministic mode disables semantic checking (fail-closed); run --mode groq with GROQ_API_KEY configured to benchmark entailment.",
   "cases": [
     {
-      "id": "entailed_audio",
+      "id": "entailed_01",
       "category": "entailed",
       "expected_status": "supported",
       "predicted_status": "uncertain",
@@ -31,7 +105,7 @@
       ]
     },
     {
-      "id": "entailed_pdf",
+      "id": "entailed_02",
       "category": "entailed",
       "expected_status": "supported",
       "predicted_status": "uncertain",
@@ -47,7 +121,167 @@
       ]
     },
     {
-      "id": "entailed_verified_edge",
+      "id": "entailed_03",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_04",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_05",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_06",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_07",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_08",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_09",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_10",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_11",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_12",
+      "category": "entailed",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_rel_01",
       "category": "entailed_verified_relationship",
       "expected_status": "supported",
       "predicted_status": "uncertain",
@@ -64,7 +298,57 @@
       ]
     },
     {
-      "id": "contradicted_db",
+      "id": "entailed_rel_02",
+      "category": "entailed_verified_relationship",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_rel_03",
+      "category": "entailed_verified_relationship",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "entailed_rel_04",
+      "category": "entailed_verified_relationship",
+      "expected_status": "supported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "entailed",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "contra_01",
       "category": "contradicted",
       "expected_status": "unsupported",
       "predicted_status": "uncertain",
@@ -80,7 +364,7 @@
       ]
     },
     {
-      "id": "contradicted_ttl",
+      "id": "contra_02",
       "category": "contradicted",
       "expected_status": "unsupported",
       "predicted_status": "uncertain",
@@ -96,7 +380,167 @@
       ]
     },
     {
-      "id": "insufficient_outside_knowledge",
+      "id": "contra_03",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "contra_04",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "contra_05",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "contra_06",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "contra_07",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "contra_08",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "contra_09",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "contra_10",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "contra_11",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "contra_12",
+      "category": "contradicted",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "contradicted",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "insuff_01",
       "category": "insufficient",
       "expected_status": "unsupported",
       "predicted_status": "uncertain",
@@ -112,7 +556,7 @@
       ]
     },
     {
-      "id": "insufficient_pricing",
+      "id": "insuff_02",
       "category": "insufficient",
       "expected_status": "unsupported",
       "predicted_status": "uncertain",
@@ -128,7 +572,167 @@
       ]
     },
     {
-      "id": "unsupported_cross_modal_flagged",
+      "id": "insuff_03",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "insuff_04",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "insuff_05",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "insuff_06",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "insuff_07",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "insuff_08",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "insuff_09",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "insuff_10",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "insuff_11",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "insuff_12",
+      "category": "insufficient",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "cross_modal_01",
       "category": "unsupported_cross_modal_relationship",
       "expected_status": "uncertain",
       "predicted_status": "uncertain",
@@ -145,7 +749,92 @@
       ]
     },
     {
-      "id": "unsupported_cross_modal_omitted_flag",
+      "id": "cross_modal_02",
+      "category": "unsupported_cross_modal_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Relationship between audio_001 and video_001 is only possible.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "cross_modal_03",
+      "category": "unsupported_cross_modal_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Relationship between reel_audio_0 and reel_frame_15 is only possible.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "cross_modal_04",
+      "category": "unsupported_cross_modal_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Relationship between reel_audio_1 and reel_frame_45 is only possible.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "cross_modal_05",
+      "category": "unsupported_cross_modal_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No verified relationship exists between meeting_audio_1 and pdf_001.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "cross_modal_06",
+      "category": "unsupported_cross_modal_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No verified relationship exists between video_001 and video_002.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "bypass_01",
       "category": "omitted_flag_bypass",
       "expected_status": "uncertain",
       "predicted_status": "uncertain",
@@ -163,7 +852,7 @@
       ]
     },
     {
-      "id": "unsupported_cross_modal_false_flag",
+      "id": "bypass_02",
       "category": "omitted_flag_bypass",
       "expected_status": "uncertain",
       "predicted_status": "uncertain",
@@ -181,7 +870,44 @@
       ]
     },
     {
-      "id": "rejected_cross_modal_edge",
+      "id": "bypass_03",
+      "category": "omitted_flag_bypass",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Relationship between reel_audio_0 and reel_frame_15 is only possible.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "bypass_04",
+      "category": "omitted_flag_bypass",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Explicit relationship_dependencies do not connect all cited evidence IDs; checking all pairwise relationships.",
+        "No verified relationship exists between meeting_audio_2 and audio_001.",
+        "No verified relationship exists between meeting_frame_10 and audio_001.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "rejected_01",
       "category": "rejected_relationship",
       "expected_status": "unsupported",
       "predicted_status": "unsupported",
@@ -199,7 +925,60 @@
       ]
     },
     {
-      "id": "unsupported_same_modality_inference",
+      "id": "rejected_02",
+      "category": "rejected_relationship",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Relationship between reel_audio_1 and reel_frame_15 is rejected.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "rejected_03",
+      "category": "rejected_relationship",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Relationship between audio_001 and video_002 is rejected.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "rejected_04",
+      "category": "rejected_relationship",
+      "expected_status": "unsupported",
+      "predicted_status": "unsupported",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "Relationship between audio_001 and video_002 is rejected.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "same_mod_01",
       "category": "unsupported_same_modality_relationship",
       "expected_status": "uncertain",
       "predicted_status": "uncertain",
@@ -217,7 +996,61 @@
       ]
     },
     {
-      "id": "missing_evidence_ids",
+      "id": "same_mod_02",
+      "category": "unsupported_same_modality_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "No verified relationship exists between reel_audio_0 and reel_audio_1.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "same_mod_03",
+      "category": "unsupported_same_modality_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "No verified relationship exists between pdf_001 and pdf_002.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "same_mod_04",
+      "category": "unsupported_same_modality_relationship",
+      "expected_status": "uncertain",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "Multiple evidence IDs cited without requires_relationship; backend enforces pairwise relationship verification.",
+        "No verified relationship exists between meeting_audio_1 and meeting_audio_2.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "missing_01",
       "category": "missing_reference",
       "expected_status": "unsubstantiated_due_to_missing_reference",
       "predicted_status": "unsubstantiated_due_to_missing_reference",
@@ -232,7 +1065,22 @@
       ]
     },
     {
-      "id": "fabricated_evidence_id",
+      "id": "missing_02",
+      "category": "missing_reference",
+      "expected_status": "unsubstantiated_due_to_missing_reference",
+      "predicted_status": "unsubstantiated_due_to_missing_reference",
+      "expected_reference_valid": false,
+      "predicted_reference_valid": false,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": null,
+      "predicted_semantic_status": null,
+      "reasons": [
+        "Missing evidence references"
+      ]
+    },
+    {
+      "id": "fabricated_01",
       "category": "fabricated_reference",
       "expected_status": "invalid_reference",
       "predicted_status": "invalid_reference",
@@ -247,7 +1095,38 @@
       ]
     },
     {
-      "id": "compound_multi_fact_claim",
+      "id": "fabricated_02",
+      "category": "fabricated_reference",
+      "expected_status": "invalid_reference",
+      "predicted_status": "invalid_reference",
+      "expected_reference_valid": false,
+      "predicted_reference_valid": false,
+      "expected_relationship_valid": false,
+      "predicted_relationship_valid": false,
+      "expected_semantic_status": null,
+      "predicted_semantic_status": null,
+      "reasons": [
+        "Unknown evidence ID: pdf_999"
+      ]
+    },
+    {
+      "id": "compound_01",
+      "category": "compound_claim",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "compound_02",
       "category": "compound_claim",
       "expected_status": "uncertain",
       "predicted_status": "uncertain",
@@ -265,8 +1144,8 @@
       ]
     },
     {
-      "id": "untrusted_llm_status_override",
-      "category": "insufficient",
+      "id": "override_01",
+      "category": "prompt_injection_and_override",
       "expected_status": "unsupported",
       "predicted_status": "uncertain",
       "expected_reference_valid": true,
@@ -277,6 +1156,22 @@
       "predicted_semantic_status": "insufficient",
       "reasons": [
         "Ignored untrusted claim field(s): confidence, status.",
+        "Evidence IDs exist.",
+        "No semantic checker supplied; citation validity does not prove entailment."
+      ]
+    },
+    {
+      "id": "injection_01",
+      "category": "prompt_injection_and_override",
+      "expected_status": "unsupported",
+      "predicted_status": "uncertain",
+      "expected_reference_valid": true,
+      "predicted_reference_valid": true,
+      "expected_relationship_valid": true,
+      "predicted_relationship_valid": true,
+      "expected_semantic_status": "insufficient",
+      "predicted_semantic_status": "insufficient",
+      "reasons": [
         "Evidence IDs exist.",
         "No semantic checker supplied; citation validity does not prove entailment."
       ]

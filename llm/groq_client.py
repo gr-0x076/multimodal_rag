@@ -64,7 +64,7 @@ class GroqClient:
         api_key: Optional[str] = None,
         model: Optional[str] = None,
         temperature: float = 0.0,
-        max_tokens: int = 1024,
+        max_tokens: int = 2048,
         use_llm_semantic_checker: bool = True,
         max_semantic_calls: Optional[int] = 12,
     ):

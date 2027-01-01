@@ -43,7 +43,8 @@ Query ──► BM25 + dense (all-MiniLM-L6-v2) + RRF (k=60) + overlap deduplica
 | `retrieval/verify.py` | Inline citation verifier for `[file p. X]`, `[file MM:SS]` (window membership), and `[file]` |
 | `llm/groq_client.py` | Honest `GroqClient` (`temperature=0.0`); structured claims + independent backend verification + `max_semantic_calls` budget + citation check; raises on missing key/API error |
 | `eval/eval.py` | Offline modality ablation reporting `Recall@K`, `MRR@K`, `all_required_modalities_recall`, `coverage`, `overall_abstention_rate`, `false_abstention_rate`, `unanswerable_recall`, `false_answer_rate`, and `answer_precision` |
-| `eval/eval_claims.py` | Dedicated claim-verifier harness (`--mode deterministic` offline / `--mode groq` live) over `eval/claim_eval.json` |
+| `eval/eval_claims.py` | Dedicated claim-verifier harness (`--mode deterministic` offline / `--mode groq` live, rate-limit pacing & RPD fail-fast) over `eval/claim_eval.json` |
+| `eval/eval_live_checks.py` | Live Groq runner for end-to-end Layer-2 abstention and atomic claim decomposition checks |
 | `app.py` | Streamlit UI (relationship status/signal table, `possible`-edge warnings, Claim Verification Details expander, video timestamp jump) + CLI entrypoint |
 | `requirements.lock.txt` | Frozen tested dependency versions from Python 3.11 `.venv` |
 
@@ -96,26 +97,52 @@ Layer-1 abstention (all configs): `coverage = 0.833 (25/30)`, `overall_abstentio
 3. **Graph edge audit (29-node combined graph)**: 43 undirected edges, **0 `verified` / 43 `possible` / 0 `rejected`** (`18` temporal-only, `8` entity-only, `2` semantic-only, `15` multi-signal).
 4. **Keyframe interval sweep on `reel.mp4` (52.8s animated short video)**: `min_interval_s=1.0` → 49 frames, `1.5` → 34, `2.0` → 27, `3.0` → 18 (continuous animation triggers `pixel_diff > 0.01` on nearly every allowed step).
 
-### C. Claim-Verifier Evaluation (`eval/claim_eval.json`, 16 seed cases)
+### C. Claim-Verifier Evaluation (`eval/claim_eval.json`, 66 author-curated cases)
 
-Offline deterministic run (semantic checker disabled, fail-closed) saved in [eval/claim_results_deterministic.json](eval/claim_results_deterministic.json):
+Covers `entailed` (12), `entailed_verified_relationship` (4, including a 3-node minimal dependency chain), `contradicted` (12), `insufficient` (12), `unsupported_cross_modal_relationship` (6), `omitted_flag_bypass` (4), `rejected_relationship` (4), `unsupported_same_modality_relationship` (4), `missing_reference` (2), `fabricated_reference` (2), `compound_claim` (2), and `prompt_injection_and_override` (2).
 
-| Metric | Value (`--mode deterministic`) | Notes |
+> **Honesty note:** `claim_eval.json` is an author-curated benchmark grounded in the fixture, `reel.mp4`, and controlled edge cases — not an independent multi-annotator human study.
+
+Saved in [eval/claim_results_deterministic.json](eval/claim_results_deterministic.json) and [eval/claim_results_groq.json](eval/claim_results_groq.json):
+
+| Metric | `--mode deterministic` | `--mode groq` (`openai/gpt-oss-20b`) |
 |---|---|---|
-| `reference_validation_accuracy` | `1.0` | Missing & fabricated evidence IDs caught deterministically |
-| `relationship_verification_accuracy` | `1.0` | Includes omitted/`false` `requires_relationship` bypass attempts, `rejected` edges, and unsupported same-modality pairs |
-| `false_supported_rate` | `0.0` | Fail-closed: zero unverified claims promoted to `supported` |
-| `false_unsupported_rate` | `0.0` | No verified claims downgraded to `unsupported` |
-| `claim_support_precision` / `claim_support_recall` | `None` / `0.0` | Semantic checker disabled offline; run `--mode groq` with `GROQ_API_KEY` |
-| `exact_status_accuracy` | `0.5` | Remaining 8 cases require live semantic entailment checking |
-| `atomic_claim_extraction_accuracy` | `None` | Not yet measured; awaits live LLM decomposition benchmark |
+| `reference_validation_accuracy` | `1.000` | `1.000` |
+| `relationship_verification_accuracy` | `1.000` | `1.000` |
+| `claim_support_precision` | `None` | `1.000` |
+| `claim_support_recall` | `0.000` | `1.000` |
+| `false_supported_rate` | `0.000` | `0.000` |
+| `false_unsupported_rate` | `0.000` | `0.000` |
+| `false_entailed_rate` | `0.000` | `0.000` |
+| `exact_status_accuracy` | `0.500` | `1.000` |
+
+Semantic confusion matrix (`openai/gpt-oss-20b`, 62 LLM-judged cases):
+- `entailed` → `entailed: 16`
+- `contradicted` → `contradicted: 12`
+- `insufficient` → `insufficient: 33`, `contradicted: 1` (`insuff_11`: "five proprietary LLMs across ten languages" vs "on one tested model")
+
+Partial `openai/gpt-oss-120b` note: hit the org's 100 requests/day (RPD) limit after case `44/66`. On those 44 live calls: `16/16` entailed passed, `12/12` contradicted passed, `12/12` insufficient passed, and `4/4` unverified cross-modal cases returned `uncertain` — **including `cross_modal_04`, where the `120b` semantic judge falsely returned `entailed` yet the deterministic backend relationship check still caught it and returned `uncertain`.**
+
+### D. Live Layer-2 Abstention & Atomic Claim Decomposition (`qwen/qwen3.8-27b`)
+
+- **Layer-2 Abstention** ([eval/abstention_layer2_results.json](eval/abstention_layer2_results.json)):
+  - `combined_unanswerable_recall`: **`1.000` (10/10)** — Layer 1 caught 5/5 off-topic queries; Layer 2 refused 5/5 in-domain unanswerable queries with exact `REFUSAL_PHRASE` (`false_answered = 0/10`).
+  - Answerable sanity checks: `0/4` false abstentions, and the backend-enforced relationship check qualified unverified multi-evidence claims as `Unverified / uncertain` live while preserving supported single-evidence facts.
+- **Atomic Claim Decomposition** ([eval/decomposition_results_groq.json](eval/decomposition_results_groq.json), 8 cases):
+  - `parse_success_rate`: `0.875` (7/8 — the mixed answerable + unanswerable question `decomp_unanswerable_mix` returned exact `REFUSAL_PHRASE` rather than emitting the supported half).
+  - `avg_claims_per_answer`: `3.14`
+  - `fact_group_recall`: `0.952` (20/21)
+  - `distinct_atomic_ratio`: `0.810` (17/21 — list/range facts occasionally stayed in one claim)
+  - `fabricated_id_count`: `0`
+  - `forbidden_unsupported_leak_count`: `0`
 
 ---
 
 ## Remaining Manual Validation Work
 
-These items still require user data, human labels, or a live API key:
-1. **Live Layer-2 & claim-verifier calibration**: `GROQ_API_KEY` is not yet configured in `.env`; set it, expand `eval/claim_eval.json` to 50–100 human-labeled `(claim, evidence_ids, expected_status)` triples, and run `.venv/bin/python eval/eval_claims.py --mode groq --output eval/claim_results_groq.json` (also benchmarking atomic claim extraction accuracy).
+These items still require longer real recordings or independent human annotators:
+1. **Independent human-labeled claim benchmark**: Expand `eval/claim_eval.json` with independent human annotations over real technical talks (and avoid relying solely on author-curated examples).
+2. **Partial-refusal prompt tuning**: Decide whether mixed answerable + unanswerable questions (like `decomp_unanswerable_mix`) should emit supported facts for the answerable part while refusing the missing part.
 2. **Larger real-talk benchmark**: Add 20–30 minute technical talks (`.mp4`) + matching decks (`.pdf`) to `data/raw/` and expand `eval/eval_set_real.json` from 30 curated questions to 50–100 hand-labeled questions (including misleading-temporal and cross-modal contradiction cases).
 3. **Human-labeled relationship & entity checks**: Label 50–100 sampled audio–frame edges (`verified`/`rejected`) and 20–30 entity-extraction excerpts to measure precision/recall per signal.
 4. **Missed-slide rate on labeled slide talks**: Measure missed-slide vs duplicate rates against manually timestamped rapid (<3 s) slide transitions before changing `min_interval_s`, `diff_threshold`, or `pixel_diff_threshold`.
