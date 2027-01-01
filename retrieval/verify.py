@@ -27,9 +27,13 @@ def _ts_to_seconds(mm: str, ss: str) -> int:
 
 
 def _audio_window_bounds(ev: Evidence) -> Tuple[float, float]:
-    start = float(ev.metadata.get("start_s", ev.metadata.get("start", ev.timestamp or 0.0)))
-    end = float(ev.metadata.get("end_s", ev.metadata.get("end", start)))
-    return start, end
+    start = ev.start_s
+    if start is None:
+        start = ev.metadata.get("start_s", ev.metadata.get("start", ev.timestamp or 0.0))
+    end = ev.end_s
+    if end is None:
+        end = ev.metadata.get("end_s", ev.metadata.get("end", start))
+    return float(start), float(end)
 
 
 def verify_answer_with_citations(
@@ -51,11 +55,15 @@ def verify_answer_with_citations(
     }
     valid_ranges: List[Tuple[str, float, float]] = []
     for ev in evidence:
-        if ev.modality == "audio" and ev.timestamp is not None:
+        if ev.modality == "audio" and (ev.start_s is not None or ev.timestamp is not None):
             s, e = _audio_window_bounds(ev)
             valid_ranges.append((ev.source, s - ts_tolerance_s, e + ts_tolerance_s))
-        elif ev.modality == "video_frame" and ev.timestamp is not None:
-            t = float(ev.metadata.get("timestamp_s", ev.timestamp))
+        elif ev.modality == "video_frame" and (ev.start_s is not None or ev.timestamp is not None):
+            t = float(
+                ev.start_s
+                if ev.start_s is not None
+                else ev.metadata.get("timestamp_s", ev.timestamp)
+            )
             valid_ranges.append((ev.source, t - ts_tolerance_s, t + ts_tolerance_s))
     valid_images: Set[str] = {
         ev.source.lower() for ev in evidence if ev.modality == "image"

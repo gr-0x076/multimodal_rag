@@ -213,12 +213,15 @@ def build_video_evidence(
     if extra_metadata:
         metadata.update(extra_metadata)
 
+    rounded_ts = round(float(timestamp_s), 2)
     return Evidence(
         id=node_id,
         content=content,
         modality="video_frame",
         source=source,
-        timestamp=round(float(timestamp_s), 2),
+        start_s=rounded_ts,
+        end_s=rounded_ts,
+        timestamp=rounded_ts,
         entities=extract_entities(ocr_text),
         confidence=0.9 if ocr_text else 0.4,
         relationships=[],
@@ -277,6 +280,8 @@ def extract_video_evidence(
                 content=f"[Frame at {ts_str}] (OCR pending)",
                 modality="video_frame",
                 source=source,
+                start_s=t,
+                end_s=t,
                 timestamp=t,
                 entities=[],
                 confidence=0.5,

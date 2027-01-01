@@ -53,12 +53,19 @@ def run_ablation(
 
     for name, cfg in configs.items():
         cat_scores: Dict[str, List[tuple]] = defaultdict(list)
+        cross_modal_co_retrieval: List[float] = []
+        answerable_total = 0
+        answerable_abstained = 0
+        answerable_answered_supported = 0
         unanswerable_total = 0
         unanswerable_abstained = 0
+        unanswerable_answered = 0
 
         for item in eval_items:
             question = item["question"]
-            if not item.get("answerable", True):
+            is_answerable = bool(item.get("answerable", True))
+
+            if not is_answerable:
                 unanswerable_total += 1
                 res = retriever.retrieve_with_scores(
                     question,
@@ -70,12 +77,32 @@ def run_ablation(
                 )
                 if res.abstained:
                     unanswerable_abstained += 1
+                else:
+                    unanswerable_answered += 1
                 continue
 
             relevant = set(item["relevant_ids"])
             if not relevant:
                 continue
 
+            answerable_total += 1
+            # Abstention-aware run to measure coverage, false abstentions, and answer precision
+            gated_res = retriever.retrieve_with_scores(
+                question,
+                top_k=top_k,
+                use_graph=cfg["use_graph"],
+                modalities=cfg["modalities"],
+                use_visual=cfg["use_visual"],
+                enforce_abstention=True,
+            )
+            if gated_res.abstained or not gated_res.evidence:
+                answerable_abstained += 1
+            else:
+                gated_ids = {ev.id for ev in gated_res.evidence[:top_k]}
+                if gated_ids & relevant:
+                    answerable_answered_supported += 1
+
+            # Ranking evaluation (enforce_abstention=False) for Recall@K / MRR@K / co-retrieval
             hits = retriever.retrieve_modality_filtered(
                 question,
                 top_k=top_k,
@@ -84,10 +111,26 @@ def run_ablation(
                 use_visual=cfg["use_visual"],
                 enforce_abstention=False,
             )
-            found = [h.id for h in hits]
-            recall_k = len(relevant & set(found[:top_k])) / len(relevant)
+            top_hits = hits[:top_k]
+            found = [h.id for h in top_hits]
+            recall_k = len(relevant & set(found)) / len(relevant)
             rr = next((1.0 / (i + 1) for i, eid in enumerate(found) if eid in relevant), 0.0)
             cat_scores[item["category"]].append((recall_k, rr))
+
+            # Cross-modal co-retrieval: were ALL required modalities retrieved together?
+            explicit_req = item.get("required_modalities")
+            if explicit_req:
+                req_modalities = set(explicit_req)
+            else:
+                req_modalities = {
+                    retriever.evidence_by_id[eid].modality
+                    for eid in relevant
+                    if eid in retriever.evidence_by_id
+                }
+            if item["category"] == "cross_modal" or len(req_modalities) > 1:
+                retrieved_modalities = {h.modality for h in top_hits}
+                all_present = 1.0 if req_modalities and req_modalities <= retrieved_modalities else 0.0
+                cross_modal_co_retrieval.append(all_present)
 
         categories_out: Dict[str, Dict[str, Any]] = {}
         all_scores: List[tuple] = []
@@ -106,16 +149,54 @@ def run_ablation(
             f"recall@{top_k}": round(sum(p[0] for p in all_scores) / overall_n, 3) if overall_n else 0.0,
             f"mrr@{top_k}": round(sum(p[1] for p in all_scores) / overall_n, 3) if overall_n else 0.0,
         }
-        abstention_rate = (
+
+        total_questions = answerable_total + unanswerable_total
+        answerable_answered = answerable_total - answerable_abstained
+        total_answered = answerable_answered + unanswerable_answered
+        total_abstained = answerable_abstained + unanswerable_abstained
+
+        coverage = round(total_answered / total_questions, 3) if total_questions else None
+        overall_abstention_rate = round(total_abstained / total_questions, 3) if total_questions else None
+        unanswerable_recall = (
             round(unanswerable_abstained / unanswerable_total, 3) if unanswerable_total else None
+        )
+        false_answer_rate = (
+            round(unanswerable_answered / unanswerable_total, 3) if unanswerable_total else None
+        )
+        false_abstention_rate = (
+            round(answerable_abstained / answerable_total, 3) if answerable_total else None
+        )
+        # In offline retrieval-only evaluation, "supported" means at least one
+        # ground-truth relevant evidence ID appears in the returned top-k results.
+        answer_precision = (
+            round(answerable_answered_supported / total_answered, 3) if total_answered else None
+        )
+        all_required_modalities_recall = (
+            round(sum(cross_modal_co_retrieval) / len(cross_modal_co_retrieval), 3)
+            if cross_modal_co_retrieval
+            else None
         )
 
         summary[name] = {
             "categories": categories_out,
             "overall": overall,
+            "total_n": total_questions,
+            "total_answered": total_answered,
+            "total_abstained": total_abstained,
+            "answerable_n": answerable_total,
+            "answerable_abstained": answerable_abstained,
             "unanswerable_n": unanswerable_total,
             "unanswerable_abstained": unanswerable_abstained,
-            "abstention_rate": abstention_rate,
+            "unanswerable_answered": unanswerable_answered,
+            "coverage": coverage,
+            "overall_abstention_rate": overall_abstention_rate,
+            "unanswerable_recall": unanswerable_recall,
+            "false_answer_rate": false_answer_rate,
+            "false_abstention_rate": false_abstention_rate,
+            "answer_precision": answer_precision,
+            "answer_precision_note": "offline retrieval-hit precision among answered questions (relevant_id in top_k)",
+            "cross_modal_n": len(cross_modal_co_retrieval),
+            "all_required_modalities_recall": all_required_modalities_recall,
         }
 
     return summary
@@ -126,16 +207,41 @@ def print_summary(summary: Dict[str, Dict[str, Any]], top_k: int = 5) -> None:
     m_key = f"mrr@{top_k}"
     for name, data in summary.items():
         print(f"\n== {name} ==")
-        print(f"{'category':<18} {'n':>3} {f'Recall@{top_k}':>9} {f'MRR@{top_k}':>7}")
+        print(f"{'category':<24} {'n':>3} {f'Recall@{top_k}':>9} {f'MRR@{top_k}':>7}")
         for cat, vals in data["categories"].items():
-            print(f"{cat:<18} {vals['n']:>3} {vals[r_key]:>9.3f} {vals[m_key]:>7.3f}")
+            print(f"{cat:<24} {vals['n']:>3} {vals[r_key]:>9.3f} {vals[m_key]:>7.3f}")
         ov = data["overall"]
-        print(f"{'OVERALL':<18} {ov['n']:>3} {ov[r_key]:>9.3f} {ov[m_key]:>7.3f}")
-        if data["unanswerable_n"]:
+        print(f"{'OVERALL':<24} {ov['n']:>3} {ov[r_key]:>9.3f} {ov[m_key]:>7.3f}")
+        if data.get("cross_modal_n"):
             print(
-                f"{'abstention_rate':<18} {data['unanswerable_n']:>3} "
-                f"{data['abstention_rate']:>9.3f} ({data['unanswerable_abstained']}/{data['unanswerable_n']})"
+                f"{'all_modalities_recall':<24} {data['cross_modal_n']:>3} "
+                f"{data['all_required_modalities_recall']:>9.3f}"
             )
+        if data.get("total_n"):
+            print(
+                f"{'coverage':<24} {data['total_n']:>3} "
+                f"{data['coverage']:>9.3f} ({data['total_answered']}/{data['total_n']})"
+            )
+            print(
+                f"{'overall_abstention_rate':<24} {data['total_n']:>3} "
+                f"{data['overall_abstention_rate']:>9.3f} ({data['total_abstained']}/{data['total_n']})"
+            )
+        if data.get("answerable_n"):
+            print(
+                f"{'false_abstention_rate':<24} {data['answerable_n']:>3} "
+                f"{data['false_abstention_rate']:>9.3f} ({data['answerable_abstained']}/{data['answerable_n']})"
+            )
+        if data.get("unanswerable_n"):
+            print(
+                f"{'unanswerable_recall':<24} {data['unanswerable_n']:>3} "
+                f"{data['unanswerable_recall']:>9.3f} ({data['unanswerable_abstained']}/{data['unanswerable_n']})"
+            )
+            print(
+                f"{'false_answer_rate':<24} {data['unanswerable_n']:>3} "
+                f"{data['false_answer_rate']:>9.3f} ({data['unanswerable_answered']}/{data['unanswerable_n']})"
+            )
+        if data.get("answer_precision") is not None:
+            print(f"{'answer_precision':<24} {data['total_answered']:>3} {data['answer_precision']:>9.3f}")
 
 
 def main() -> None:

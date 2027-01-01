@@ -29,16 +29,26 @@ _COMMON_STOPWORDS = {
 }
 
 
-def extract_entities(text: str) -> List[str]:
+def extract_entities(
+    text: str,
+    stopwords: Optional[set] = None,
+    extractor: Optional[Any] = None,
+) -> List[str]:
     """
     Domain-agnostic entity extractor using surface cues only (no hardcoded domain list):
       - Acronyms (2+ uppercase letters, e.g., API, TTL, SQL, GPU)
       - CamelCase / mixed-case technical identifiers (e.g., PostgreSQL, ContextMesh, FastAPI)
       - Capitalized proper nouns appearing outside sentence-start positions
+
+    Callers may supply a custom `stopwords` set or a callable `extractor(text)`
+    to plug in an alternative NER strategy.
     """
     if not text:
         return []
+    if extractor is not None:
+        return sorted({str(e).strip() for e in extractor(text) if str(e).strip()}, key=lambda s: s.lower())
 
+    active_stopwords = _COMMON_STOPWORDS if stopwords is None else stopwords
     found = set()
     # Split into rough sentences so we can tell sentence-initial capitalization
     # apart from mid-sentence proper nouns.
@@ -50,7 +60,7 @@ def extract_entities(text: str) -> List[str]:
             if len(token) < 2:
                 continue
             low = token.lower()
-            if low in _COMMON_STOPWORDS:
+            if low in active_stopwords:
                 continue
             # Contractions / sentence fillers like "We're"
             if len(token) <= 2 and not token.isupper():
@@ -145,13 +155,51 @@ def _ensure_ffmpeg_on_path() -> None:
         pass
 
 
+def _decode_audio_ffmpeg(video_path: str, sampling_rate: int = 16000):
+    """Decode audio stream to 16 kHz mono float32 waveform via ffmpeg."""
+    import shutil
+    import subprocess
+    import numpy as np
+
+    ffmpeg_exe = shutil.which("ffmpeg")
+    if not ffmpeg_exe:
+        import imageio_ffmpeg
+
+        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+
+    proc = subprocess.run(
+        [
+            ffmpeg_exe,
+            "-nostdin",
+            "-threads", "0",
+            "-i", video_path,
+            "-f", "s16le",
+            "-ac", "1",
+            "-acodec", "pcm_s16le",
+            "-ar", str(sampling_rate),
+            "-",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return np.frombuffer(proc.stdout, np.int16).astype(np.float32) / 32768.0
+
+
 def _run_faster_whisper(video_path: str, model_size: str, device: str, compute_type: str) -> List[Dict[str, Any]]:
     from faster_whisper import WhisperModel
 
     print(f"Loading faster-whisper model ('{model_size}' on {device}/{compute_type})...")
     model = WhisperModel(model_size, device=device, compute_type=compute_type)
     # vad_filter=True drops silent spans so Whisper doesn't hallucinate phrases on silence.
-    raw_segments, _info = model.transcribe(video_path, beam_size=5, vad_filter=True)
+    try:
+        raw_segments, _info = model.transcribe(video_path, beam_size=5, vad_filter=True)
+    except TypeError as e:
+        if "metadata_errors" not in str(e):
+            raise
+        # Newer PyAV releases removed the `metadata_errors` kwarg expected by faster-whisper.
+        print("Notice: PyAV metadata_errors incompatibility detected; decoding audio via ffmpeg.")
+        audio_array = _decode_audio_ffmpeg(video_path, sampling_rate=16000)
+        raw_segments, _info = model.transcribe(audio_array, beam_size=5, vad_filter=True)
     return [
         {
             "start": round(float(seg.start), 2),
@@ -271,6 +319,8 @@ def segments_to_audio_evidence(
                 content=text,
                 modality="audio",
                 source=source_name,
+                start_s=start_time,
+                end_s=end_time,
                 timestamp=start_time,
                 entities=extract_entities(text),
                 confidence=confidence,

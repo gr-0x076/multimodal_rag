@@ -87,12 +87,15 @@ def ingest_all(
     if video_candidates:
         for video_path in video_candidates:
             source_name = os.path.basename(video_path)
+            source_stem = Path(source_name).stem
+            per_video_transcript = os.path.join(processed_dir, f"transcript_{source_stem}.json")
+            per_video_frames_dir = os.path.join(processed_dir, "frames", source_stem)
             print(f"\n[1/4] Ingesting Video & Audio: {video_path}")
             vid_audio: List[Evidence] = []
             try:
                 vid_audio = extract_audio_evidence(
                     video_path,
-                    output_transcript_path=os.path.join(processed_dir, "transcript.json"),
+                    output_transcript_path=per_video_transcript,
                     source_name=source_name,
                     model_size=whisper_model,
                     window_s=window_s,
@@ -101,7 +104,7 @@ def ingest_all(
             except Exception as e:
                 print(f"Notice during audio extraction for {source_name}: {e}")
 
-            if not vid_audio:
+            if not vid_audio and source_name.lower() == "meeting.mp4":
                 # Only fall back to fixture transcript for the synthetic demo video
                 fallback_paths = [
                     os.path.join(data_dir, "raw", "meeting_transcript.json"),
@@ -109,23 +112,43 @@ def ingest_all(
                 ]
                 for fallback_path in fallback_paths:
                     if os.path.exists(fallback_path):
-                        print(f"  - No speech extracted; using fallback transcript: {fallback_path}")
+                        print(f"  - No speech extracted for demo fixture; using fallback transcript: {fallback_path}")
                         transcript = load_transcript(fallback_path)
                         vid_audio = segments_to_audio_evidence(
                             transcript,
                             source_name=source_name,
                             confidence=0.9,
                         )
-                        with open(os.path.join(processed_dir, "transcript.json"), "w", encoding="utf-8") as f:
+                        with open(per_video_transcript, "w", encoding="utf-8") as f:
                             json.dump(transcript, f, indent=2, ensure_ascii=False)
                         break
+            elif not vid_audio:
+                print(f"  - No speech extracted for {source_name}; skipping fixture fallback to avoid cross-video pollution.")
+
+            if vid_audio and (len(video_candidates) == 1 or source_name.lower() == "meeting.mp4"):
+                with open(os.path.join(processed_dir, "transcript.json"), "w", encoding="utf-8") as f:
+                    json.dump(
+                        [
+                            {
+                                "start": ev.start_s,
+                                "end": ev.end_s,
+                                "timestamp": ev.metadata.get("timestamp"),
+                                "text": ev.content,
+                            }
+                            for ev in vid_audio
+                        ],
+                        f,
+                        indent=2,
+                        ensure_ascii=False,
+                    )
 
             audio_evidences.extend(vid_audio)
 
-            # Extract deduplicated scene-change keyframes AND populate OCR text into content
+            # Extract deduplicated scene-change keyframes into a per-video directory
+            # so multiple videos never overwrite each other's frame_XXXXXX.jpg files.
             vid_frames = extract_video_evidence(
                 video_path,
-                output_dir=os.path.join(processed_dir, "frames"),
+                output_dir=per_video_frames_dir,
                 source_name=source_name,
                 mode="scene",
                 diff_threshold=diff_threshold,

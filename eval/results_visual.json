@@ -27,9 +27,23 @@
       "recall@5": 0.354,
       "mrr@5": 0.438
     },
+    "total_n": 13,
+    "total_answered": 10,
+    "total_abstained": 3,
+    "answerable_n": 8,
+    "answerable_abstained": 0,
     "unanswerable_n": 5,
     "unanswerable_abstained": 3,
-    "abstention_rate": 0.6
+    "unanswerable_answered": 2,
+    "coverage": 0.769,
+    "overall_abstention_rate": 0.231,
+    "unanswerable_recall": 0.6,
+    "false_answer_rate": 0.4,
+    "false_abstention_rate": 0.0,
+    "answer_precision": 0.4,
+    "answer_precision_note": "offline retrieval-hit precision among answered questions (relevant_id in top_k)",
+    "cross_modal_n": 2,
+    "all_required_modalities_recall": 0.0
   },
   "hybrid_flat": {
     "categories": {
@@ -59,9 +73,23 @@
       "recall@5": 0.875,
       "mrr@5": 0.875
     },
+    "total_n": 13,
+    "total_answered": 10,
+    "total_abstained": 3,
+    "answerable_n": 8,
+    "answerable_abstained": 0,
     "unanswerable_n": 5,
     "unanswerable_abstained": 3,
-    "abstention_rate": 0.6
+    "unanswerable_answered": 2,
+    "coverage": 0.769,
+    "overall_abstention_rate": 0.231,
+    "unanswerable_recall": 0.6,
+    "false_answer_rate": 0.4,
+    "false_abstention_rate": 0.0,
+    "answer_precision": 0.7,
+    "answer_precision_note": "offline retrieval-hit precision among answered questions (relevant_id in top_k)",
+    "cross_modal_n": 2,
+    "all_required_modalities_recall": 1.0
   },
   "hybrid_graph": {
     "categories": {
@@ -91,9 +119,23 @@
       "recall@5": 0.875,
       "mrr@5": 0.875
     },
+    "total_n": 13,
+    "total_answered": 10,
+    "total_abstained": 3,
+    "answerable_n": 8,
+    "answerable_abstained": 0,
     "unanswerable_n": 5,
     "unanswerable_abstained": 3,
-    "abstention_rate": 0.6
+    "unanswerable_answered": 2,
+    "coverage": 0.769,
+    "overall_abstention_rate": 0.231,
+    "unanswerable_recall": 0.6,
+    "false_answer_rate": 0.4,
+    "false_abstention_rate": 0.0,
+    "answer_precision": 0.7,
+    "answer_precision_note": "offline retrieval-hit precision among answered questions (relevant_id in top_k)",
+    "cross_modal_n": 2,
+    "all_required_modalities_recall": 1.0
   },
   "hybrid_graph_visual": {
     "categories": {
@@ -123,8 +165,22 @@
       "recall@5": 1.0,
       "mrr@5": 0.9
     },
+    "total_n": 13,
+    "total_answered": 10,
+    "total_abstained": 3,
+    "answerable_n": 8,
+    "answerable_abstained": 0,
     "unanswerable_n": 5,
     "unanswerable_abstained": 3,
-    "abstention_rate": 0.6
+    "unanswerable_answered": 2,
+    "coverage": 0.769,
+    "overall_abstention_rate": 0.231,
+    "unanswerable_recall": 0.6,
+    "false_answer_rate": 0.4,
+    "false_abstention_rate": 0.0,
+    "answer_precision": 0.8,
+    "answer_precision_note": "offline retrieval-hit precision among answered questions (relevant_id in top_k)",
+    "cross_modal_n": 2,
+    "all_required_modalities_recall": 1.0
   }
 }

@@ -1,0 +1,206 @@
+{
+  "transcript_only": {
+    "categories": {
+      "audio_only": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr@5": 0.875
+      },
+      "cross_modal": {
+        "n": 6,
+        "recall@5": 0.472,
+        "mrr@5": 1.0
+      },
+      "pdf_only": {
+        "n": 2,
+        "recall@5": 0.0,
+        "mrr@5": 0.0
+      },
+      "video_only": {
+        "n": 5,
+        "recall@5": 0.0,
+        "mrr@5": 0.0
+      },
+      "visual_diagram": {
+        "n": 3,
+        "recall@5": 0.0,
+        "mrr@5": 0.0
+      }
+    },
+    "overall": {
+      "n": 20,
+      "recall@5": 0.342,
+      "mrr@5": 0.475
+    },
+    "total_n": 30,
+    "total_answered": 25,
+    "total_abstained": 5,
+    "answerable_n": 20,
+    "answerable_abstained": 0,
+    "unanswerable_n": 10,
+    "unanswerable_abstained": 5,
+    "unanswerable_answered": 5,
+    "coverage": 0.833,
+    "overall_abstention_rate": 0.167,
+    "unanswerable_recall": 0.5,
+    "false_answer_rate": 0.5,
+    "false_abstention_rate": 0.0,
+    "answer_precision": 0.4,
+    "answer_precision_note": "offline retrieval-hit precision among answered questions (relevant_id in top_k)",
+    "cross_modal_n": 6,
+    "all_required_modalities_recall": 0.0
+  },
+  "hybrid_flat": {
+    "categories": {
+      "audio_only": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr@5": 0.875
+      },
+      "cross_modal": {
+        "n": 6,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "pdf_only": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "video_only": {
+        "n": 5,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "visual_diagram": {
+        "n": 3,
+        "recall@5": 0.667,
+        "mrr@5": 0.5
+      }
+    },
+    "overall": {
+      "n": 20,
+      "recall@5": 0.95,
+      "mrr@5": 0.9
+    },
+    "total_n": 30,
+    "total_answered": 25,
+    "total_abstained": 5,
+    "answerable_n": 20,
+    "answerable_abstained": 0,
+    "unanswerable_n": 10,
+    "unanswerable_abstained": 5,
+    "unanswerable_answered": 5,
+    "coverage": 0.833,
+    "overall_abstention_rate": 0.167,
+    "unanswerable_recall": 0.5,
+    "false_answer_rate": 0.5,
+    "false_abstention_rate": 0.0,
+    "answer_precision": 0.76,
+    "answer_precision_note": "offline retrieval-hit precision among answered questions (relevant_id in top_k)",
+    "cross_modal_n": 6,
+    "all_required_modalities_recall": 1.0
+  },
+  "hybrid_graph": {
+    "categories": {
+      "audio_only": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr@5": 0.812
+      },
+      "cross_modal": {
+        "n": 6,
+        "recall@5": 0.917,
+        "mrr@5": 1.0
+      },
+      "pdf_only": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "video_only": {
+        "n": 5,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "visual_diagram": {
+        "n": 3,
+        "recall@5": 0.667,
+        "mrr@5": 0.417
+      }
+    },
+    "overall": {
+      "n": 20,
+      "recall@5": 0.925,
+      "mrr@5": 0.875
+    },
+    "total_n": 30,
+    "total_answered": 25,
+    "total_abstained": 5,
+    "answerable_n": 20,
+    "answerable_abstained": 0,
+    "unanswerable_n": 10,
+    "unanswerable_abstained": 5,
+    "unanswerable_answered": 5,
+    "coverage": 0.833,
+    "overall_abstention_rate": 0.167,
+    "unanswerable_recall": 0.5,
+    "false_answer_rate": 0.5,
+    "false_abstention_rate": 0.0,
+    "answer_precision": 0.76,
+    "answer_precision_note": "offline retrieval-hit precision among answered questions (relevant_id in top_k)",
+    "cross_modal_n": 6,
+    "all_required_modalities_recall": 0.833
+  },
+  "hybrid_graph_visual": {
+    "categories": {
+      "audio_only": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr@5": 0.812
+      },
+      "cross_modal": {
+        "n": 6,
+        "recall@5": 0.833,
+        "mrr@5": 1.0
+      },
+      "pdf_only": {
+        "n": 2,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "video_only": {
+        "n": 5,
+        "recall@5": 1.0,
+        "mrr@5": 1.0
+      },
+      "visual_diagram": {
+        "n": 3,
+        "recall@5": 1.0,
+        "mrr@5": 0.483
+      }
+    },
+    "overall": {
+      "n": 20,
+      "recall@5": 0.95,
+      "mrr@5": 0.885
+    },
+    "total_n": 30,
+    "total_answered": 25,
+    "total_abstained": 5,
+    "answerable_n": 20,
+    "answerable_abstained": 0,
+    "unanswerable_n": 10,
+    "unanswerable_abstained": 5,
+    "unanswerable_answered": 5,
+    "coverage": 0.833,
+    "overall_abstention_rate": 0.167,
+    "unanswerable_recall": 0.5,
+    "false_answer_rate": 0.5,
+    "false_abstention_rate": 0.0,
+    "answer_precision": 0.8,
+    "answer_precision_note": "offline retrieval-hit precision among answered questions (relevant_id in top_k)",
+    "cross_modal_n": 6,
+    "all_required_modalities_recall": 0.667
+  }
+}

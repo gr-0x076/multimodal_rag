@@ -20,7 +20,12 @@ if root_dir not in sys.path:
     sys.path.insert(0, root_dir)
 
 from knowledge.schema import Evidence
-from knowledge.relationships import one_hop_expand
+from knowledge.relationships import (
+    RelationshipStatus,
+    get_relationship_record,
+    get_relationship_status,
+    one_hop_expand,
+)
 from retrieval.retriever import HybridRetriever, ScoredHit, tokenize
 
 # Objective abstention defaults (tuned to reject unrelated queries without
@@ -29,6 +34,64 @@ DEFAULT_MIN_DENSE = 0.25
 DEFAULT_MIN_BM25 = 0.1
 DEFAULT_MIN_VISUAL = 0.15
 DEFAULT_MIN_NEIGHBOR_DENSE = 0.20
+
+
+def _neighbor_has_query_support(
+    hit: Optional[ScoredHit],
+    visual_score: float,
+    min_dense: float,
+    min_bm25: float,
+    min_visual: float,
+) -> bool:
+    """
+    Return True only when a graph neighbor has independent relevance to the query.
+
+    Temporal proximity alone never qualifies a neighbor for retrieval; it must
+    pass at least one dense, lexical (BM25), or visual (SigLIP) threshold.
+    """
+    dense_ok = hit is not None and hit.dense_score >= min_dense
+    bm25_ok = hit is not None and hit.bm25_score >= min_bm25
+    visual_ok = visual_score >= min_visual
+    return dense_ok or bm25_ok or visual_ok
+
+
+def _chunks_substantially_overlap(ev_a: Evidence, ev_b: Evidence) -> bool:
+    """Return True if two same-source, same-modality chunks are heavily redundant."""
+    if ev_a.source != ev_b.source or ev_a.modality != ev_b.modality:
+        return False
+
+    if ev_a.modality == "audio":
+        span_a = ev_a.temporal_span()
+        span_b = ev_b.temporal_span()
+        if span_a is not None and span_b is not None:
+            s_a, e_a = span_a
+            s_b, e_b = span_b
+            dur_a = e_a - s_a
+            dur_b = e_b - s_b
+            if dur_a > 0.0 and dur_b > 0.0:
+                overlap = min(e_a, e_b) - max(s_a, s_b)
+                if overlap > 0.0 and (overlap / min(dur_a, dur_b)) >= 0.5:
+                    return True
+
+    if ev_a.modality == "pdf" and ev_a.page is not None and ev_a.page == ev_b.page:
+        toks_a = set(tokenize(ev_a.content))
+        toks_b = set(tokenize(ev_b.content))
+        if toks_a and toks_b:
+            jaccard = len(toks_a & toks_b) / len(toks_a | toks_b)
+            if jaccard >= 0.75:
+                return True
+
+    return False
+
+
+def _deduplicate_overlapping_evidence(candidates: Sequence[Evidence]) -> List[Evidence]:
+    """Keep the highest-ranked evidence item among heavily overlapping chunks."""
+    kept: List[Evidence] = []
+    for ev in candidates:
+        if any(_chunks_substantially_overlap(ev, existing) for existing in kept):
+            continue
+        kept.append(ev)
+    return kept
 
 
 @dataclass
@@ -42,6 +105,7 @@ class RetrievalResult:
     abstained: bool = False
     scores_by_id: Dict[str, float] = field(default_factory=dict)
     visual_scores_by_id: Dict[str, float] = field(default_factory=dict)
+    expanded_relationship_statuses: Dict[str, str] = field(default_factory=dict)
 
 
 def load_evidence_file(evidence_path: Optional[str] = None) -> List[Evidence]:
@@ -90,7 +154,13 @@ class ContextMeshRetriever:
             list(evidence) if evidence is not None else load_evidence_file(evidence_path)
         )
         self.evidence_by_id: Dict[str, Evidence] = {ev.id: ev for ev in self.evidence}
-        self.edges: Dict[str, List[str]] = {ev.id: list(ev.relationships) for ev in self.evidence}
+        self.edges: Dict[str, List[str]] = {
+            ev.id: [
+                nbr_id for nbr_id in ev.relationships
+                if get_relationship_status(ev, nbr_id) != RelationshipStatus.REJECTED
+            ]
+            for ev in self.evidence
+        }
         self.hybrid = HybridRetriever(self.evidence, encoder=encoder, use_dense=use_dense)
         self.visual_retriever = visual_retriever
         self.min_dense = min_dense
@@ -126,6 +196,7 @@ class ContextMeshRetriever:
         use_visual: bool = False,
         max_per_hit: int = 2,
         enforce_abstention: bool = True,
+        deduplicate_overlapping: bool = True,
     ) -> RetrievalResult:
         if not self.evidence or top_k <= 0:
             return RetrievalResult(evidence=[], abstained=True)
@@ -139,8 +210,13 @@ class ContextMeshRetriever:
             key=lambda h: (h.rrf_score, h.dense_score, h.bm25_score),
             reverse=True,
         )
-        direct_hits = ranked_hits[:top_k]
-        direct_ev = [h.evidence for h in direct_hits]
+        if deduplicate_overlapping:
+            deduped_ev = _deduplicate_overlapping_evidence([h.evidence for h in ranked_hits])
+            direct_ev = deduped_ev[:top_k]
+            direct_hits = [score_map[ev.id] for ev in direct_ev]
+        else:
+            direct_hits = ranked_hits[:top_k]
+            direct_ev = [h.evidence for h in direct_hits]
 
         max_bm25 = max((h.bm25_score for h in ranked_hits), default=0.0)
         max_dense = max((h.dense_score for h in ranked_hits), default=0.0)
@@ -182,9 +258,10 @@ class ContextMeshRetriever:
         selected: List[Evidence] = list(direct_ev)
         scores_by_id: Dict[str, float] = {h.evidence.id: h.rrf_score for h in direct_hits}
         expanded_ids: List[str] = []
+        expanded_relationship_statuses: Dict[str, str] = {}
 
         # Re-scored 1-hop graph expansion: neighbors must COMPETE for slots 2..top_k
-        # instead of blindly appending (or being silently sliced off by [:top_k]).
+        # AND pass independent query support (dense, BM25, or visual).
         if use_graph and top_k > 1:
             neighbors = one_hop_expand(
                 direct_ev,
@@ -195,35 +272,59 @@ class ContextMeshRetriever:
             if modalities is not None:
                 neighbors = [n for n in neighbors if n.modality in modalities]
 
-            # Build best supporting parent info for each neighbor
-            parent_by_neighbor: Dict[str, Tuple[float, bool]] = {}
+            # Build best supporting parent info for each non-rejected neighbor:
+            # `(parent_score, is_temporal, status)`
+            parent_by_neighbor: Dict[str, Tuple[float, bool, str]] = {}
             for seed_hit in direct_hits:
-                edge_types = seed_hit.evidence.metadata.get("edge_types", {})
-                for nbr_id in self.edges.get(seed_hit.evidence.id, []):
-                    is_temporal = "temporal" in edge_types.get(nbr_id, [])
+                seed_ev = seed_hit.evidence
+                for nbr_id in self.edges.get(seed_ev.id, []):
+                    status = get_relationship_status(seed_ev, nbr_id)
+                    if status == RelationshipStatus.REJECTED or status is None:
+                        continue
+                    rec = get_relationship_record(seed_ev, nbr_id)
+                    sigs = rec.get("signals", {}) if rec else {}
+                    edge_types = seed_ev.metadata.get("edge_types", {}).get(nbr_id, [])
+                    is_temporal = bool(sigs.get("temporal_proximity") or ("temporal" in edge_types))
                     prev = parent_by_neighbor.get(nbr_id)
-                    if prev is None or (is_temporal and not prev[1]) or (
-                        is_temporal == prev[1] and seed_hit.rrf_score > prev[0]
-                    ):
-                        parent_by_neighbor[nbr_id] = (seed_hit.rrf_score, is_temporal)
+                    rank_tuple = (status == RelationshipStatus.VERIFIED, is_temporal, seed_hit.rrf_score)
+                    prev_tuple = (
+                        (prev[2] == RelationshipStatus.VERIFIED, prev[1], prev[0])
+                        if prev is not None
+                        else None
+                    )
+                    if prev_tuple is None or rank_tuple > prev_tuple:
+                        parent_by_neighbor[nbr_id] = (seed_hit.rrf_score, is_temporal, status)
 
             def _candidate_score(ev: Evidence) -> float:
                 hit = score_map.get(ev.id)
                 base = hit.rrf_score if hit is not None else 0.0
                 if ev.id in scores_by_id:
                     return base
-                parent_score, is_temporal = parent_by_neighbor.get(ev.id, (0.0, False))
-                support = (0.25 if is_temporal else 0.15) * parent_score
-                return base + support
+                parent_score, is_temporal, status = parent_by_neighbor.get(
+                    ev.id,
+                    (0.0, False, RelationshipStatus.POSSIBLE),
+                )
+                if status == RelationshipStatus.VERIFIED:
+                    weight = 0.25
+                elif is_temporal:
+                    weight = 0.15
+                else:
+                    weight = 0.10
+                return base + (weight * parent_score)
 
             eligible_neighbors: List[Evidence] = []
             for nbr in neighbors:
+                if nbr.id not in parent_by_neighbor:
+                    continue
                 hit = score_map.get(nbr.id)
-                dense_ok = (hit is not None and hit.dense_score >= self.min_neighbor_dense)
-                bm25_ok = (hit is not None and hit.bm25_score > 0.0)
-                is_temporal = parent_by_neighbor.get(nbr.id, (0.0, False))[1]
-                # Allow temporal neighbors linked to a top hit even when OCR is sparse
-                if is_temporal or dense_ok or bm25_ok or (self.hybrid.encoder is None and bm25_ok):
+                visual_score = visual_scores.get(nbr.id, 0.0)
+                if _neighbor_has_query_support(
+                    hit=hit,
+                    visual_score=visual_score,
+                    min_dense=self.min_neighbor_dense,
+                    min_bm25=self.min_bm25,
+                    min_visual=self.min_visual,
+                ):
                     eligible_neighbors.append(nbr)
 
             if eligible_neighbors:
@@ -231,9 +332,13 @@ class ContextMeshRetriever:
                 anchor = direct_ev[0]
                 pool = direct_ev[1:] + eligible_neighbors
                 reranked = sorted(pool, key=_candidate_score, reverse=True)
+                if deduplicate_overlapping:
+                    reranked = _deduplicate_overlapping_evidence([anchor] + reranked)[1:]
                 selected = [anchor] + reranked[: top_k - 1]
                 direct_id_set = {e.id for e in direct_ev}
                 expanded_ids = [e.id for e in selected if e.id not in direct_id_set]
+                for eid in expanded_ids:
+                    expanded_relationship_statuses[eid] = parent_by_neighbor[eid][2]
                 for e in selected:
                     scores_by_id[e.id] = _candidate_score(e)
 
@@ -272,6 +377,7 @@ class ContextMeshRetriever:
             abstained=False,
             scores_by_id=scores_by_id,
             visual_scores_by_id=visual_scores,
+            expanded_relationship_statuses=expanded_relationship_statuses,
         )
 
     def retrieve(
@@ -282,6 +388,7 @@ class ContextMeshRetriever:
         modalities: Optional[Set[str]] = None,
         use_visual: bool = False,
         enforce_abstention: bool = True,
+        deduplicate_overlapping: bool = True,
     ) -> List[Evidence]:
         return self.retrieve_with_scores(
             query,
@@ -290,6 +397,7 @@ class ContextMeshRetriever:
             modalities=modalities,
             use_visual=use_visual,
             enforce_abstention=enforce_abstention,
+            deduplicate_overlapping=deduplicate_overlapping,
         ).evidence
 
     def retrieve_modality_filtered(
@@ -300,6 +408,7 @@ class ContextMeshRetriever:
         modalities: Optional[Set[str]] = None,
         use_visual: bool = False,
         enforce_abstention: bool = False,
+        deduplicate_overlapping: bool = True,
     ) -> List[Evidence]:
         """Alias matching the ablation harness contract in `eval/eval.py`."""
         return self.retrieve(
@@ -309,6 +418,7 @@ class ContextMeshRetriever:
             modalities=modalities,
             use_visual=use_visual,
             enforce_abstention=enforce_abstention,
+            deduplicate_overlapping=deduplicate_overlapping,
         )
 
 

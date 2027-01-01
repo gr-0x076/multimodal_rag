@@ -189,7 +189,7 @@ class TestContextMeshUpgrades(unittest.TestCase):
                 timestamp=15.0,
                 metadata={"timestamp_s": 15.0, "timestamp": "00:15"},
             ),
-            Evidence(id="p1", content="API gateway routes requests across nodes.", modality="pdf", source="doc.pdf", page=1),
+            Evidence(id="p1", content="API gateway routes Redis cache requests across nodes.", modality="pdf", source="doc.pdf", page=1),
             Evidence(id="p2", content="Kubernetes manages container scheduling.", modality="pdf", source="doc.pdf", page=2),
             Evidence(id="p3", content="Docker packages application dependencies.", modality="pdf", source="doc.pdf", page=3),
         ]
@@ -199,30 +199,137 @@ class TestContextMeshUpgrades(unittest.TestCase):
 
         retriever = ContextMeshRetriever(evidence=evidence, encoder=encoder)
         flat = retriever.retrieve("Why do we use Redis caching?", top_k=2, use_graph=False)
-        graph = retriever.retrieve("Why do we use Redis caching?", top_k=2, use_graph=True)
+        graph_res = retriever.retrieve_with_scores("Why do we use Redis caching?", top_k=2, use_graph=True)
 
-        self.assertEqual(flat[0].id, "a0")
-        self.assertIn("f0", [e.id for e in graph])
+        self.assertEqual([e.id for e in flat], ["a0", "p1"])
+        # Relationship safety: temporal proximity alone must NOT pull a textless frame
+        # with no dense/BM25/visual query support into top-k.
+        self.assertNotIn("f0", [e.id for e in graph_res.evidence])
+        self.assertEqual(graph_res.expanded_ids, [])
 
         # Unrelated query must abstain objectively
         res = retriever.retrieve_with_scores("What is the capital of France?", top_k=3)
         self.assertTrue(res.abstained)
         self.assertEqual(res.evidence, [])
 
-        # Ablation harness runs all 3 configs and reports abstention_rate
+        # Ablation harness runs all 3 configs and reports honest abstention metrics
+        # plus cross-modal co-retrieval.
         eval_set = [
-            {"question": "Why do we use Redis caching?", "category": "cross_modal", "answerable": True, "relevant_ids": ["a0", "f0"]},
+            {"question": "Why do we use Redis caching?", "category": "cross_modal", "answerable": True, "relevant_ids": ["a0", "p1"]},
             {"question": "What is the capital of France?", "category": "unanswerable", "answerable": False, "relevant_ids": []},
         ]
         summary = run_ablation(eval_set, retriever, top_k=2)
         self.assertIn("transcript_only", summary)
         self.assertIn("hybrid_flat", summary)
         self.assertIn("hybrid_graph", summary)
-        self.assertEqual(summary["hybrid_graph"]["abstention_rate"], 1.0)
+        self.assertEqual(summary["hybrid_graph"]["unanswerable_recall"], 1.0)
+        self.assertEqual(summary["hybrid_graph"]["false_answer_rate"], 0.0)
+        self.assertEqual(summary["hybrid_graph"]["false_abstention_rate"], 0.0)
+        self.assertEqual(summary["hybrid_graph"]["coverage"], 0.5)
+        self.assertEqual(summary["hybrid_graph"]["overall_abstention_rate"], 0.5)
+        self.assertEqual(summary["hybrid_graph"]["answer_precision"], 1.0)
+        self.assertIn("all_required_modalities_recall", summary["hybrid_graph"])
+        self.assertEqual(summary["transcript_only"]["all_required_modalities_recall"], 0.0)
         self.assertGreater(
             summary["hybrid_graph"]["categories"]["cross_modal"]["recall@2"],
             summary["transcript_only"]["categories"]["cross_modal"]["recall@2"],
         )
+
+    def test_evaluation_metrics_distinguish_abstention_failures(self):
+        evidence = [
+            Evidence(id="a0", content="Redis caches embeddings to cut latency.", modality="audio", source="t.mp4", start_s=0.0, end_s=10.0),
+            Evidence(id="p1", content="Redis TTL specification is 24 hours.", modality="pdf", source="d.pdf", page=1),
+        ]
+        encoder = _FakeEncoder()
+        retriever = ContextMeshRetriever(evidence=evidence, encoder=encoder)
+        eval_set = [
+            # Answered & supported (both modalities retrieved)
+            {"question": "Redis latency TTL", "category": "cross_modal", "answerable": True, "relevant_ids": ["a0", "p1"]},
+            # Answerable but off-vocabulary -> triggers false abstention
+            {"question": "Kubernetes docker gateway", "category": "pdf_only", "answerable": True, "relevant_ids": ["p1"]},
+            # Unanswerable but shares corpus term "redis" -> triggers false answer
+            {"question": "Redis pricing", "category": "unanswerable", "answerable": False, "relevant_ids": []},
+            # Unanswerable & off-topic -> correctly abstained
+            {"question": "Capital of France", "category": "unanswerable", "answerable": False, "relevant_ids": []},
+        ]
+        summary = run_ablation(eval_set, retriever, top_k=2)
+        hg = summary["hybrid_graph"]
+        self.assertEqual(hg["coverage"], 0.5)
+        self.assertEqual(hg["overall_abstention_rate"], 0.5)
+        self.assertEqual(hg["unanswerable_recall"], 0.5)
+        self.assertEqual(hg["false_answer_rate"], 0.5)
+        self.assertEqual(hg["false_abstention_rate"], 0.5)
+        self.assertEqual(hg["answer_precision"], 0.5)
+        self.assertEqual(hg["all_required_modalities_recall"], 1.0)
+
+    def test_faster_whisper_retries_with_ffmpeg_on_metadata_errors(self):
+        import types
+        from ingestion.audio import _run_faster_whisper
+
+        calls = []
+
+        class _Seg:
+            def __init__(self):
+                self.start = 0.0
+                self.end = 2.5
+                self.text = "Hello world."
+
+        class _FakeWhisperModel:
+            def __init__(self, *_args, **_kwargs):
+                pass
+
+            def transcribe(self, audio, beam_size=5, vad_filter=True):
+                calls.append(audio)
+                if isinstance(audio, str):
+                    raise TypeError("open() got an unexpected keyword argument 'metadata_errors'")
+                return [_Seg()], None
+
+        fake_fw = types.SimpleNamespace(WhisperModel=_FakeWhisperModel)
+        fake_wave = np.zeros(1600, dtype=np.float32)
+        with patch.dict("sys.modules", {"faster_whisper": fake_fw}), patch(
+            "ingestion.audio._decode_audio_ffmpeg", return_value=fake_wave
+        ) as mock_decode:
+            segs = _run_faster_whisper("dummy.mp4", "small.en", "cpu", "int8")
+
+        mock_decode.assert_called_once_with("dummy.mp4", sampling_rate=16000)
+        self.assertEqual(len(calls), 2)
+        self.assertIsInstance(calls[1], np.ndarray)
+        self.assertEqual(segs, [{"start": 0.0, "end": 2.5, "text": "Hello world."}])
+
+    def test_ingest_scopes_fixture_fallback_and_frame_dirs_per_video(self):
+        import json
+        from pipeline.ingest import ingest_all
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = os.path.join(tmp, "data")
+            raw_dir = os.path.join(data_dir, "raw")
+            proc_dir = os.path.join(tmp, "processed")
+            os.makedirs(raw_dir)
+            for name in ("meeting.mp4", "other.mp4"):
+                Path(os.path.join(raw_dir, name)).write_bytes(b"")
+            with open(os.path.join(data_dir, "meeting_transcript.json"), "w", encoding="utf-8") as f:
+                json.dump([{"start": 0.0, "end": 5.0, "text": "Demo fixture line."}], f)
+
+            seen_dirs = {}
+
+            def fake_video(video_path, output_dir, source_name, **_kwargs):
+                seen_dirs[source_name] = output_dir
+                return []
+
+            with patch("pipeline.ingest.extract_audio_evidence", return_value=[]), patch(
+                "pipeline.ingest.extract_video_evidence", side_effect=fake_video
+            ):
+                evs = ingest_all(
+                    data_dir=data_dir,
+                    processed_dir=proc_dir,
+                    use_semantic_edges=False,
+                )
+
+            sources = {ev.source for ev in evs if ev.modality == "audio"}
+            self.assertEqual(sources, {"meeting.mp4"})
+            self.assertNotEqual(seen_dirs["meeting.mp4"], seen_dirs["other.mp4"])
+            self.assertTrue(seen_dirs["meeting.mp4"].endswith(os.path.join("frames", "meeting")))
+            self.assertTrue(seen_dirs["other.mp4"].endswith(os.path.join("frames", "other")))
 
 
 if __name__ == "__main__":
