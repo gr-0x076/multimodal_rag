@@ -1,5 +1,6 @@
 {
   "mode": "deterministic",
+  "model": null,
   "total_cases": 66,
   "semantic_checker_enabled": false,
   "metrics": {
@@ -344,6 +345,7 @@
       "predicted_semantic_status": "insufficient",
       "reasons": [
         "Evidence IDs exist.",
+        "Multi-hop path verified, but direct relationship(s) not established for: meeting_audio_2-pdf_001.",
         "No semantic checker supplied; citation validity does not prove entailment."
       ]
     },

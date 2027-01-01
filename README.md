@@ -53,7 +53,7 @@ Query ──► BM25 + dense (all-MiniLM-L6-v2) + RRF (k=60) + overlap deduplica
 - **Explicit temporal spans & nullable confidence**: `Evidence` exposes `start_s` and `end_s` directly (`timestamp` stays synced as a compatibility alias), validates basic schema invariants on construction, and defaults `confidence` to `None` rather than an unexplained `1.0`.
 - **Relationship safety & lifecycle**: Auto-generated edges (`temporal_proximity`, `entity_overlap`, `semantic_similarity`) are stored as structured `edge_records` with `status = "possible"` and are **never** auto-promoted to `"verified"`. `set_relationship_status()` preserves manual `verified`/`rejected` decisions across `build_edges(..., preserve_decisions=True)` rebuilds; `rejected` edges are excluded from expansion.
 - **Query-supported graph expansion**: `_neighbor_has_query_support()` requires a 1-hop neighbor to pass dense, BM25, or SigLIP thresholds independently; temporal proximity alone can no longer inject unrelated frames into top-k.
-- **Fail-closed atomic claim verification**: `retrieval/claim_verifier.py` separates reference validity, relationship validity, and semantic entailment instead of collapsing them into one score. Untrusted LLM fields (`status`, `support_status`, `confidence`, `verified`) are ignored. **Multi-evidence claims (2+ distinct `evidence_ids`) ALWAYS undergo backend relationship verification regardless of whether the LLM sets `requires_relationship` (or sets it to `false`).** Connected minimal `relationship_dependencies` are accepted for 3+ IDs while still checking remaining cited pairs for `rejected` edges (disconnected or invalid dependency specs fail closed to all pairwise checks). `verify_claims()` resolves `depends_on` order-independently (failing closed on cycles and duplicate `claim_id`s), caches semantic checks, enforces `max_semantic_calls` (default `12` in `GroqClient`), and rejects empty claim text. Missing semantic checkers fail closed to `insufficient`; non-JSON non-refusal outputs fail closed to `UNVERIFIED_PHRASE`.
+- **Fail-closed atomic claim verification**: `retrieval/claim_verifier.py` separates reference validity, relationship validity, and semantic entailment instead of collapsing them into one score. Untrusted LLM fields (`status`, `support_status`, `confidence`, `verified`) are ignored. **Multi-evidence claims (2+ distinct `evidence_ids`) ALWAYS undergo backend relationship verification regardless of whether the LLM sets `requires_relationship` (or sets it to `false`).** Connected minimal `relationship_dependencies` are accepted for 3+ IDs while still checking remaining cited pairs for `rejected` edges (disconnected or invalid specs fail closed to all pairwise checks). `verify_relationship_dependencies()` also records `connectivity_mode` (`direct_verified`, `minimal_connected_path`, `unverified`, `not_required`) and `indirect_pairs`, enforces direct pairwise checks when `relationship_type="direct"` / `direct_relationship_required=true`, and forwards indirect-pair context to the semantic judge so a multi-hop path is not confused with a direct link. Verifier failures (API exceptions, malformed JSON, invalid response types, unrecognized statuses, exhausted `max_semantic_calls` budgets, and missing checkers) return `checked=False` with an explicit `error_kind`, classify as `uncertain` (never `unsupported`), are never cached, and are **omitted from the final reconstructed answer** while retained in `claim_results` metadata (Option B). `verify_claims()` resolves `depends_on` order-independently (failing closed on cycles and duplicate `claim_id`s) and rejects empty claim text.
 - **Ingestion bug fixes caught on real multi-video runs**:
   1. `faster-whisper==1.2.1` + `av==19.2.0` fails with `open() got an unexpected keyword argument 'metadata_errors'`; `ingestion/audio.py` now catches that `TypeError` and decodes 16 kHz mono float32 waveforms via `ffmpeg`.
   2. `pipeline/ingest.py` previously fell back to `data/meeting_transcript.json` for *any* video whose audio failed; fallback is now restricted strictly to `meeting.mp4`, with per-video `transcript_<stem>.json` files.
@@ -114,7 +114,7 @@ Saved in [eval/claim_results_deterministic.json](eval/claim_results_deterministi
 | `false_supported_rate` | `0.000` | `0.000` |
 | `false_unsupported_rate` | `0.000` | `0.000` |
 | `false_entailed_rate` | `0.000` | `0.000` |
-| `exact_status_accuracy` | `0.500` | `1.000` |
+| `exact_status_accuracy` | `0.348` | `1.000` |
 
 Semantic confusion matrix (`openai/gpt-oss-20b`, 62 LLM-judged cases):
 - `entailed` → `entailed: 16`
@@ -168,7 +168,7 @@ cp .env.example .env
 # 4. Ingest videos/PDFs/images in data/raw/ and data/
 .venv/bin/python -m pipeline.ingest
 
-# 5. Run full test suite (48 tests) & offline evals
+# 5. Run full test suite (50 tests) & offline evals
 .venv/bin/pytest tests/ -v
 .venv/bin/python eval/eval.py --eval-set eval/eval_set_real.json --use-visual --output eval/results_real.json
 .venv/bin/python eval/eval_claims.py --mode deterministic --output eval/claim_results_deterministic.json

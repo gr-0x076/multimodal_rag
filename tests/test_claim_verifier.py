@@ -446,8 +446,136 @@ class TestClaimVerifier(unittest.TestCase):
         self.assertEqual(stats["semantic_budget_exceeded"], 1)
         self.assertEqual(results[0]["status"], CLAIM_SUPPORTED)
         self.assertEqual(results[1]["status"], CLAIM_SUPPORTED)
-        self.assertEqual(results[2]["status"], CLAIM_UNSUPPORTED)
+        # Budget exhaustion means verification was unavailable (uncertain), NOT unsupported.
+        self.assertEqual(results[2]["status"], CLAIM_UNCERTAIN)
+        self.assertFalse(results[2]["semantic_check"]["checked"])
+        self.assertEqual(results[2]["semantic_check"]["error_kind"], "budget_exceeded")
+        # Option B: omitted from final answer text while kept in verification metadata.
+        reconstructed = reconstruct_answer(results, evidence_store=self.store)
+        self.assertNotIn("Second distinct claim.", reconstructed)
         self.assertEqual(results[3]["status"], CLAIM_UNSUPPORTED)
+
+    def test_verifier_failures_are_uncertain_omitted_and_not_cached(self):
+        # 1. API/checker exception -> uncertain + checked=False + error_kind=checker_error
+        def raising_checker(_c, _e):
+            raise RuntimeError("Groq 503 unavailable")
+
+        err_res = verify_claim(
+            {"text": "PostgreSQL handles transactions.", "evidence_ids": ["audio_001"]},
+            evidence_store=self.store,
+            semantic_checker=raising_checker,
+        )
+        self.assertEqual(err_res["status"], CLAIM_UNCERTAIN)
+        self.assertFalse(err_res["semantic_check"]["checked"])
+        self.assertEqual(err_res["semantic_check"]["error_kind"], "checker_error")
+        self.assertEqual(reconstruct_answer([err_res], evidence_store=self.store), UNVERIFIED_PHRASE)
+
+        # 2. Malformed non-JSON output -> uncertain + malformed_output + omitted (Option B)
+        bad_json_checker = make_llm_semantic_checker(lambda s, u: "definitely supported!")
+        mal_res = verify_claim(
+            {"text": "PostgreSQL handles transactions.", "evidence_ids": ["audio_001"]},
+            evidence_store=self.store,
+            semantic_checker=bad_json_checker,
+        )
+        self.assertEqual(mal_res["status"], CLAIM_UNCERTAIN)
+        self.assertFalse(mal_res["semantic_check"]["checked"])
+        self.assertEqual(mal_res["semantic_check"]["error_kind"], "malformed_output")
+        self.assertEqual(reconstruct_answer([mal_res], evidence_store=self.store), UNVERIFIED_PHRASE)
+
+        # 3. Invalid status & invalid response type -> uncertain (never unsupported)
+        bad_status = verify_claim(
+            {"text": "PostgreSQL handles transactions.", "evidence_ids": ["audio_001"]},
+            evidence_store=self.store,
+            semantic_checker=lambda c, e: {"status": "maybe", "explanation": "unsure"},
+        )
+        self.assertEqual(bad_status["status"], CLAIM_UNCERTAIN)
+        self.assertFalse(bad_status["semantic_check"]["checked"])
+        self.assertEqual(bad_status["semantic_check"]["error_kind"], "invalid_status")
+
+        bad_type = verify_claim(
+            {"text": "PostgreSQL handles transactions.", "evidence_ids": ["audio_001"]},
+            evidence_store=self.store,
+            semantic_checker=lambda c, e: 12345,
+        )
+        self.assertEqual(bad_type["status"], CLAIM_UNCERTAIN)
+        self.assertFalse(bad_type["semantic_check"]["checked"])
+        self.assertEqual(bad_type["semantic_check"]["error_kind"], "invalid_response_type")
+
+        # 4. Transient failures are NOT cached across identical claims
+        calls = 0
+
+        def flaky_checker(_c, _e):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                return {"status": SEMANTIC_INSUFFICIENT, "checked": False, "error_kind": "checker_error", "explanation": "temp error"}
+            return {"status": SEMANTIC_ENTAILED, "explanation": "Recovered."}
+
+        res_pair = verify_claims(
+            [
+                {"text": "PostgreSQL handles transactions.", "evidence_ids": ["audio_001"]},
+                {"text": "PostgreSQL handles transactions.", "evidence_ids": ["audio_001"]},
+            ],
+            evidence=self.evidence,
+            semantic_checker=flaky_checker,
+        )
+        self.assertEqual(calls, 2)
+        self.assertEqual(res_pair[0]["status"], CLAIM_UNCERTAIN)
+        self.assertEqual(res_pair[1]["status"], CLAIM_SUPPORTED)
+
+    def test_minimal_connected_path_distinguishes_indirect_from_direct_relationship(self):
+        a = Evidence(id="a", content="Service A calls Service B.", modality="audio", source="t.mp4", start_s=0.0, end_s=5.0)
+        b = Evidence(id="b", content="Service B writes to Database C.", modality="video_frame", source="t.mp4", start_s=3.0)
+        c = Evidence(id="c", content="Database C stores records.", modality="pdf", source="d.pdf", page=1)
+        items = [a, b, c]
+        build_edges(items, encoder=None, temporal_tolerance_s=6.0)
+        set_relationship_status(items, "a", "b", RelationshipStatus.VERIFIED)
+        set_relationship_status(items, "b", "c", RelationshipStatus.VERIFIED)
+        store = {ev.id: ev for ev in items}
+
+        seen_prompts = []
+
+        def capturing_complete(_sys_p, usr_p):
+            seen_prompts.append(usr_p)
+            return json.dumps({"status": SEMANTIC_INSUFFICIENT, "explanation": "Path does not establish direct write."})
+
+        llm_judge = make_llm_semantic_checker(capturing_complete)
+
+        # Multi-hop path records `minimal_connected_path` and forwards indirect pairs to the judge
+        path_res = verify_claim(
+            {
+                "text": "Service A directly writes to Database C.",
+                "evidence_ids": ["a", "b", "c"],
+                "relationship_dependencies": [
+                    {"source": "a", "target": "b"},
+                    {"source": "b", "target": "c"},
+                ],
+            },
+            evidence_store=store,
+            semantic_checker=llm_judge,
+        )
+        self.assertEqual(path_res["relationship_check"]["connectivity_mode"], "minimal_connected_path")
+        self.assertEqual(path_res["relationship_check"]["indirect_pairs"], [("a", "c")])
+        self.assertIn("Indirect only (NOT directly verified): [a-c]", seen_prompts[0])
+        self.assertEqual(path_res["status"], CLAIM_UNSUPPORTED)
+
+        # Explicitly declaring `relationship_type="direct"` enforces direct pairwise verification
+        direct_res = verify_claim(
+            {
+                "text": "Service A directly writes to Database C.",
+                "evidence_ids": ["a", "b", "c"],
+                "relationship_type": "direct",
+                "relationship_dependencies": [
+                    {"source": "a", "target": "b"},
+                    {"source": "b", "target": "c"},
+                ],
+            },
+            evidence_store=store,
+            semantic_checker=_always_entailed,
+        )
+        self.assertEqual(direct_res["status"], CLAIM_UNCERTAIN)
+        self.assertFalse(direct_res["relationship_valid"])
+        self.assertEqual(direct_res["relationship_check"]["connectivity_mode"], "unverified")
 
     def test_groq_client_blocks_multi_evidence_claim_without_flag(self):
         responses = [
